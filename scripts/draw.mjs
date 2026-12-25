@@ -1,18 +1,30 @@
-// Draws the profile art into assets/.
+// Draws the profile art into assets/. Needs gif2webp (brew install webp, apt install webp).
 //   GITHUB_TOKEN=... node scripts/draw.mjs         everything
 //   GITHUB_TOKEN=... node scripts/draw.mjs hero    only the contribution island
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { animal } from "./animals.mjs";
 import { Canvas, gif, ramp, textWidth } from "./pixel.mjs";
 
 const LOGIN = "kopon1";
 const OUT = new URL("../assets/", import.meta.url);
-const FRAMES = 12;
+const LOOP = 480; // frames in one full turn of the world, at 25 frames a second
+const DELAY = 4;
 const INK = "#0b2530";
 const CREAM = "#fff6d6";
 
 mkdirSync(OUT, { recursive: true });
 const save = (name, frames, opts) => writeFileSync(new URL(name, OUT), gif(frames, opts));
-const wave = (f, phase = 0) => Math.sin(((f + phase) / FRAMES) * Math.PI * 2);
+const turn = (f, waves = 1) => (f / LOOP) * Math.PI * 2 * waves;
+const mod = (n, m) => ((n % m) + m) % m;
+/** Save a loop as lossless WebP, about a quarter of the size of the same GIF. */
+function saveLoop(name, frames) {
+  const from = fileURLToPath(new URL(`${name}.tmp.gif`, OUT)), to = fileURLToPath(new URL(`${name}.webp`, OUT));
+  writeFileSync(from, gif(frames, { delay: DELAY }));
+  execFileSync("gif2webp", ["-quiet", "-m", "3", "-mt", from, "-o", to]);
+  rmSync(from);
+}
 /** Repeatable pseudo-random number for a position. */
 const noise = (x, y = 0) => {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -51,26 +63,6 @@ function cloud(c, x, y, w, light = "#fff6d6", shade = "#a9d8cf") {
   }
 }
 
-const CARABAO = [
-  "...................hh....hh...",
-  "...................h......h...",
-  "...................hh....hh...",
-  "......bbbbbbb.......hhbbhh....",
-  "...bbbbbbbbbbbbbbb.ebbbbbbe...",
-  "..bbbbbbbbbbbbbbbbbbbbbbbb....",
-  ".tbbbbbbbbbbbbbbbbbbbbwbbwb...",
-  ".tbbbbbbbbbbbbbbbbbbbbbbbbb...",
-  ".tbbbbbbbbbbbbbbbbbbb.bbbbb...",
-  ".tbbbbbbbbbbbbbbbbbb..bnnnn...",
-  ".tdbbbbbbbbbbbbbbbbd...nnn....",
-  "..ddddddddddddddddd...........",
-  "..dbb.dd.....bb.ddd...........",
-  "..bb..dd.....bb..dd...........",
-  "..bb..dd.....bb..dd...........",
-  "..kk..kk.....kk..kk...........",
-];
-const CARABAO_KEY = { b: "#5d5560", d: "#403a47", h: "#2b2735", e: "#7a6a70", w: "#fff6d6", n: "#8d7b7c", t: "#403a47", k: "#221f2b" };
-
 // ---- hero: every day of the year is a plot on the island --------------------
 
 const PLANTS = {
@@ -84,7 +76,26 @@ const CROPS = [
   ["#f2d24b", "#c08a2c"], ["#f7a94a", "#c2602f"], ["#f5796a", "#b03a55"], ["#f7b7c5", "#c96a93"],
 ];
 
-function bigWord(c, x, y) {
+let letters;
+const LETTER_MIDS = [13, 45, 75, 99.5, 117.5, 141, 174.5]; // J u s t i n e
+const LETTER_ENDS = [29, 61, 89, 111, 124, 157, Infinity];
+function bigWord(c, x, y, sweep) {
+  letters ??= bigWordPixels();
+  const left = x - Math.round(letters.width / 2);
+  // each letter hops as the light reaches it
+  const hop = (a) => {
+    const mid = LETTER_MIDS[LETTER_ENDS.findIndex((end) => a < end)];
+    const t = (sweep - mid + 22) / 44;
+    return t > 0 && t < 1 ? Math.round(Math.sin(t * Math.PI) * 6) : 0;
+  };
+  const lifted = letters.pixels.map(([a, b]) => [a, b, y + b - hop(a)]);
+  for (const [a, , py] of lifted) { c.set(left + a + 1, py + 1, "#0d3a52"); c.set(left + a + 2, py + 2, "#0d3a52"); }
+  for (const [a, b, py] of lifted) {
+    const glint = Math.abs(a - b * 0.5 - sweep) < 5;
+    c.set(left + a, py, glint ? "#ffffff" : ramp(["#ffffff", CREAM, "#ffd98a", "#ffc073"], (b + 10) / 46, left + a, py));
+  }
+}
+function bigWordPixels() {
   // Geometric letters for "Justine": stems, rings and arches. y is the x-height line.
   const S = 9, X = 31, R = X / 2, N = 28;
   const hit = [];
@@ -115,11 +126,9 @@ function bigWord(c, x, y) {
   ring(p + R, R, R, R, 8, (dx, dy) => dx < 0 || dy < 2 || dy > 7); // e
   box(p + 4, 13, X - 5, 5);
   const width = p + X;
-  const inside = (a, b) => hit.some((t) => t(a, b));
-  x -= Math.round(width / 2);
-  const each = (fn) => { for (let b = -16; b < X + 16; b++) for (let a = -2; a < width + 2; a++) if (inside(a, b)) fn(a, b); };
-  each((a, b) => { c.set(x + a + 1, y + b + 1, "#0d3a52"); c.set(x + a + 2, y + b + 2, "#0d3a52"); });
-  each((a, b) => c.set(x + a, y + b, ramp(["#ffffff", CREAM, "#ffd98a"], (b + 12) / 52, x + a, y + b)));
+  const pixels = [];
+  for (let b = -16; b < X + 2; b++) for (let a = -2; a < width + 2; a++) if (hit.some((t) => t(a, b))) pixels.push([a, b]);
+  return { pixels, width };
 }
 
 const KITE = ["....r....", "...rry...", "..rrryy..", ".rrrryyy.", "rrrrryyyy", ".yyyyrrr.", "..yyyrr..", "...yyr...", "....y...."];
@@ -131,114 +140,208 @@ const BOAT = [
 function hero(calendar) {
   const W = 424, H = 218, CREST = 108, R = 700, CX = W / 2;
   const ground = (x) => CREST + R - Math.sqrt(R * R - (x - CX) ** 2);
-  const shore = (x) => 193 + Math.round(Math.sin(x / 19) * 2 + Math.sin(x / 7) * 1);
   const SKY = ["#123a5c", "#17557a", "#22809a", "#4fb0a8", "#a5d8a8", "#f6e7a0", "#ffc073"];
 
-  const base = new Canvas(W, H);
-  base.fill((x, y) => {
+  const sky = new Canvas(W, H);
+  sky.fill((x, y) => {
     const sun = Math.hypot(x - 330, (y - 122) * 1.05);
     if (sun < 27) return ramp(["#fffbe0", "#ffe58a"], sun / 27, x, y);
     return ramp(SKY, y / 142 + Math.max(0, 0.2 - sun / 420), x, y);
   });
-  cloud(base, 20, 72, 56);
-  cloud(base, 128, 97, 40, "#fff6d6", "#e9e1a8");
-  cloud(base, 362, 60, 48);
-  cloud(base, 292, 24, 34, "#7cc4c0", "#3b93a5");
-  cloud(base, 78, 22, 30, "#7cc4c0", "#3b93a5");
-  bigWord(base, CX, 40);
-
-  base.fill((x, y) => {
-    const depth = y - ground(x);
-    if (y >= shore(x)) return ramp(["#1c7f8c", "#14596f", "#0f3d56"], (y - shore(x)) / 22, x, y);
-    if (depth < 0) return null;
-    if (y >= shore(x) - 3) return "#f0d592";
-    if (depth < 1) return "#9fdc74";
-    return ramp(["#2f8f58", "#1f6e52", "#17534a"], depth / 62, x, y);
-  });
 
   // Weeks run along the curve, weekdays run down the slope.
   const weeks = calendar.weeks, span = 0.525;
+  const spot = (week, day) => {
+    const angle = (week / (weeks.length - 1) - 0.5) * span, r = R - 10 - day * 8.1;
+    return [Math.round(CX + Math.sin(angle) * r), Math.round(CREST + R - Math.cos(angle) * r)];
+  };
+
+  const cropOf = (i) => CROPS[Math.min(CROPS.length - 1, Math.floor((i / weeks.length) * CROPS.length))];
+
+  // The snake comes in from the left and always goes for the closest plant, oldest weeks first.
+  const food = new Map();
+  weeks.forEach((week, i) => week.contributionDays.forEach((d) => PLANTS[d.contributionLevel] && food.set(i * 7 + d.weekday, [i, d.weekday])));
+  const path = [];
+  let [w, d] = [-8, 3];
+  const step = () => { path.push([w, d]); };
+  step();
+  const eatenAt = new Map();
+  const bite = () => { if (w >= 0 && food.delete(w * 7 + d)) eatenAt.set(w * 7 + d, path.length - 1); };
+  while (food.size) {
+    let best, cost = Infinity;
+    for (const [fw, fd] of food.values()) {
+      const n = Math.abs(fw - w) + Math.abs(fd - d) + fw * 2.5;
+      if (n < cost) [best, cost] = [[fw, fd], n];
+    }
+    while (d !== best[1] || w !== best[0]) {
+      if (w !== best[0] && (w < best[0] - 1 || d === best[1])) w += Math.sign(best[0] - w);
+      else d += Math.sign(best[1] - d);
+      step();
+      bite();
+    }
+  }
+  while (w < weeks.length + 24) { w++; step(); }
+  const BODY = 18, REGROW = Math.round(LOOP * 0.84), SPEED = path.length / REGROW;
+  const skin = [];
+  const eatenBy = new Map([...eatenAt].map(([cell, n]) => [n, cropOf(Math.floor(cell / 7))]));
+  let last = CROPS[0];
+  path.forEach((_, n) => { last = eatenBy.get(n) ?? last; skin.push(last); });
+
+  const plots = [];
   for (let day = 0; day < 7; day++)
     weeks.forEach((week, i) => {
       const cell = week.contributionDays.find((d) => d.weekday === day);
       if (!cell) return;
-      const angle = (i / (weeks.length - 1) - 0.5) * span;
-      const r = R - 10 - day * 8.1;
-      const x = Math.round(CX + Math.sin(angle) * r);
-      const y = Math.round(CREST + R - Math.cos(angle) * r);
-      const plant = PLANTS[cell.contributionLevel];
-      if (!plant) {
-        base.rect(x - 1, y, 3, 1, "#123f3c");
-        return;
-      }
-      const [a, b] = CROPS[Math.min(CROPS.length - 1, Math.floor((i / weeks.length) * CROPS.length))];
-      const left = x - (plant[0].length >> 1), top = y - plant.length + 1;
-      base.rect(left, y + 1, plant[0].length, 1, "#0f3a38");
-      base.sprite(plant, { a, b, t: "#6b4630", f: "#ffcf4d" }, left, top);
+      const [x, y] = spot(i, day);
+      const [a, b] = cropOf(i);
+      plots.push({ x, y, plant: PLANTS[cell.contributionLevel], key: { a, b, t: "#6b4630", f: "#ffcf4d" },
+        gone: (eatenAt.get(i * 7 + day) ?? 0) / SPEED, back: REGROW + (i / weeks.length) * (LOOP - REGROW - 14) });
     });
+  const SPROUT = ["a.a", ".b."];
 
   const label = `${calendar.totalContributions.toLocaleString("en-US")} contributions in the last year`;
   const labelX = Math.round(CX - textWidth(label) / 2);
 
-  return Array.from({ length: FRAMES }, (_, f) => {
+  return Array.from({ length: LOOP }, (_, f) => {
     const c = new Canvas(W, H);
-    c.px.set(base.px);
+    c.px.set(sky.px);
+    // sun rays turn slowly, long and short by turns
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2 + turn(f, 0.25);
+      const reach = (i % 2 ? 37 : 43) + Math.sin(turn(f, 8) + i * Math.PI) * 2;
+      for (let r = 31; r < reach; r += 0.5) {
+        const rx = 330 + Math.cos(angle) * r, ry = 122 + Math.sin(angle) * r;
+        c.rect(Math.round(rx), Math.round(ry), 2, 2, r < 36 ? "#fffbe0" : "#ffe58a");
+      }
+    }
+    // clouds drift right to left; each layer moves one whole gap per loop
+    for (let i = 0; i < 5; i++) cloud(c, Math.round(i * 120 + 70 - (f / LOOP) * 120), 22 + (i % 2) * 6, 30, "#7cc4c0", "#3b93a5");
+    for (let i = 0; i < 4; i++) cloud(c, Math.round(i * 170 + 20 - (f / LOOP) * 170), 78, 52);
+    bigWord(c, CX, 40, (f % (LOOP / 2)) * 2 - 60);
+
+    // the island turns: its shading and shoreline travel left
+    const shift = (Math.floor(f / 2) * 2 / LOOP) * 212;
+    const k = (Math.PI * 2) / 212;
+    const shore = (x) => 194 + Math.round(Math.sin((x + shift) * k * 2) * 2 + Math.sin((x + shift) * k * 5) * 1.4);
+    for (let x = 0; x < W; x++) {
+      const top = Math.ceil(ground(x)), sea = shore(x), u = (x + shift) * k;
+      for (let y = top; y < H; y++) {
+        const depth = y - top;
+        if (y >= sea) c.set(x, y, ramp(["#1c7f8c", "#14596f", "#0f3d56"], (y - sea) / 22, x, y));
+        else if (y >= sea - 3) c.set(x, y, "#f0d592");
+        else if (depth < 1) c.set(x, y, "#9fdc74");
+        else {
+          const hills = Math.sin(u * 3 + depth / 9) * Math.sin(u * 2 - depth / 14) * 0.24;
+          c.set(x, y, ramp(["#2f8f58", "#1f6e52", "#17534a"], depth / 70 + 0.08 + hills, x, y));
+        }
+      }
+    }
+
     // kites
     for (const [kx, ky, phase, r, y] of [[52, 26, 0, "#ef5b4c", "#ffd45e"], [382, 78, 5, "#2f6fb0", "#fff6d6"]]) {
-      const dy = Math.round(wave(f, phase) * 2);
-      for (let t = 0; t < 16; t++) c.set(kx + 4 - t * 0.5 + Math.sin(t / 2 + (f / FRAMES) * Math.PI * 2) * 1.5, ky + dy + 9 + t, t % 4 === 3 ? r : CREAM);
-      c.sprite(KITE, { r, y }, kx, ky + dy);
+      const dx = Math.round(Math.sin(turn(f, 3) + phase) * 5), dy = Math.round(Math.sin(turn(f, 5) + phase) * 3);
+      for (let t = 0; t < 16; t++) c.set(kx + dx + 4 - t * 0.5 + Math.sin(t / 2 + turn(f, 12)) * 1.5, ky + dy + 9 + t, t % 4 === 3 ? r : CREAM);
+      c.sprite(KITE, { r, y }, kx + dx, ky + dy);
     }
-    // birds
-    for (const [bx, by, p] of [[246, 14, 0], [257, 10, 3], [268, 16, 6]])
-      c.sprite((f + p) % 6 < 3 ? ["#...#", ".#.#.", "..#.."] : [".....", "##.##", "..#.."], { "#": INK }, bx, by);
-    // carabao, tail swishing
-    const cx = 196, cy = Math.round(ground(cx + 14)) - 15;
-    c.sprite(CARABAO, CARABAO_KEY, cx, cy);
-    if (f % 6 < 3) c.rect(cx, cy + 10, 1, 3, "#403a47");
-    else c.rect(cx + 1, cy + 11, 1, 3, "#403a47");
+    // birds cross the sky once per loop
+    for (const [bx, by, p] of [[246, 14, 0], [257, 10, 3], [268, 16, 6], [281, 12, 1]])
+      c.sprite((f + p * 3) % 14 < 7 ? ["#...#", ".#.#.", "..#.."] : [".....", "##.##", "..#.."], { "#": INK }, mod(bx + (f / LOOP) * (W + 20), W + 20) - 10, by);
+    // the carabao walks over the hill once per loop
+    const cx = mod(200 + (f / LOOP) * (W + 60), W + 60) - 30;
+    animal(c, "carabao", cx, Math.round(ground(cx)) + 2, (f % 24) / 24);
+
+    for (const p of plots) {
+      const grown = p.plant && (f < p.gone || f >= p.back);
+      if (!grown) {
+        c.rect(p.x - 1, p.y, 3, 1, "#123f3c");
+        continue;
+      }
+      const age = f - p.back;
+      const art = age >= 0 && age < 5 ? SPROUT : age >= 0 && age < 9 ? PLANTS.FIRST_QUARTILE : p.plant;
+      const spring = age >= 5 && age < 13 ? Math.round(Math.sin(((age - 5) / 8) * Math.PI) * 3) : 0;
+      const leaf = new Canvas(art[0].length, art.length);
+      leaf.sprite(art, p.key, 0, 0);
+      c.stamp(leaf, p.x - (art[0].length >> 1), p.y - art.length + 1 - spring, "#0d2f33");
+      if (age >= 4 && age < 12) for (const [i, j] of [[-1, 0], [1, 0], [0, -1]]) c.set(p.x + i * (age - 1), p.y - 4 + j * (age - 1), "#ffffff");
+    }
+
+    // snake
+    const head = Math.floor(f * SPEED);
+    if (f < REGROW + BODY / SPEED) {
+      const dots = [];
+      for (let n = Math.max(0, head - BODY); n <= Math.min(head, path.length - 1); n++) {
+        const [x, y] = spot(...path[n]), [nx, ny] = n < head && path[n + 1] ? spot(...path[n + 1]) : [x, y];
+        for (let t = 0; t < 8; t++) dots.push([Math.round(x + ((nx - x) * t) / 8), Math.round(y - 2 + ((ny - y) * t) / 8), skin[n]]);
+      }
+      for (const [x, y] of dots) c.rect(x - 2, y - 2, 6, 6, INK);
+      for (const [x, y, s] of dots) c.rect(x - 1, y - 1, 4, 4, s[1]);
+      for (const [x, y, s] of dots) c.rect(x - 1, y - 1, 2, 2, s[0]);
+      if (head < path.length) {
+        const [x, y] = spot(...path[head]), [face, edge] = skin[head];
+        c.rect(x - 4, y - 6, 10, 9, INK);
+        c.rect(x - 3, y - 5, 8, 7, face);
+        c.rect(x - 3, y, 8, 2, edge);
+        c.rect(x - 2, y - 4, 2, 3, "#ffffff"); c.rect(x + 2, y - 4, 2, 3, "#ffffff");
+        c.rect(x - 1, y - 3, 1, 2, INK); c.rect(x + 3, y - 3, 1, 2, INK);
+        // crumbs from the last few bites
+        for (let n = Math.max(0, head - 5); n <= head; n++) {
+          if (!eatenBy.has(n)) continue;
+          const [px, py] = spot(...path[n]), age = f - n / SPEED;
+          for (let i = 0; i < 4; i++) c.set(px + (noise(n, i) - 0.5) * (6 + age * 2.5), py - 6 - age * 0.9 + age * age * 0.14 - noise(i, n) * 3, i % 2 ? eatenBy.get(n)[0] : CREAM);
+        }
+      }
+    }
+
     // glints on the water
     for (let i = 0; i < 34; i++) {
-      const gx = Math.floor(noise(i, 1) * W), gy = 196 + Math.floor(noise(i, 2) * 20);
-      if ((f + Math.floor(noise(i, 3) * FRAMES)) % FRAMES < 4) c.rect(gx, gy, 2 + (i % 3), 1, i % 3 ? "#4fb0a8" : CREAM);
+      const gx = Math.floor(noise(i, 1) * W), gy = 199 + Math.floor(noise(i, 2) * 17);
+      if ((f + Math.floor(noise(i, 3) * 60)) % 60 < 20) c.rect(gx, gy, 2 + (i % 3), 1, i % 3 ? "#4fb0a8" : CREAM);
     }
-    c.sprite(BOAT, { s: "#ffd45e", m: "#6b4630", w: CREAM, d: "#ef5b4c" }, 44, 194 + Math.round(wave(f, 2)));
-    c.text(label, labelX, 202, CREAM, INK);
+    // fish leap out of the sea
+    for (const [start, fx, dir] of [[40, 346, 1], [190, 104, 1], [250, 372, -1], [400, 322, 1]]) {
+      const t = (f - start) / 26;
+      if (t < 0 || t > 1.4) continue;
+      if (t <= 1) {
+        const x = Math.round(fx + dir * t * 26), y = Math.round(206 - Math.sin(t * Math.PI) * 13), tilt = Math.round(Math.cos(t * Math.PI) * 2);
+        const fish = new Canvas(12, 12);
+        for (let i = 0; i < 7; i++) fish.rect(dir > 0 ? 3 + i : 8 - i, 5 + Math.round(((3 - i) * tilt) / 3), 1, i === 0 || i === 6 ? 2 : 3, i === 5 ? INK : i % 2 ? "#ff9d52" : "#ffd45e");
+        fish.rect(dir > 0 ? 1 : 9, 4 + tilt, 2, 4, "#ef5b4c");
+        c.stamp(fish, x - 6, y - 6, INK);
+      }
+      for (const [at, sx] of [[0, fx], [1, fx + dir * 26]]) {
+        const age = (t - at) * 26;
+        if (age >= 0 && age < 10) for (let i = -2; i <= 2; i++) c.rect(sx + i * (1 + age * 0.5), 207 - Math.sin((age / 10) * Math.PI) * (7 - Math.abs(i) * 2), 1, 2, i % 2 ? "#4fb0a8" : CREAM);
+      }
+    }
+    c.sprite(BOAT, { s: "#ffd45e", m: "#6b4630", w: CREAM, d: "#ef5b4c" }, 44 + Math.round(Math.sin(turn(f)) * 14), 196 + Math.round(Math.sin(turn(f, 6))));
+    c.text(label, labelX, 203, CREAM, INK);
     c.roundCorners();
     return c;
   });
 }
 
-// ---- projects: one panorama from dawn to night, cut into linked panels -------
+// ---- apps: one panorama from dawn to night, animals walking through it -------
 
 const PANEL = 85;
-const PROJECTS = [
-  { file: "clear-thinking", name: ["clear-", "thinking"], sky: ["#3b7f9c", "#8cc7b0", "#f6e7a0", "#ffc073"],
-    key: { a: "#8a5a3c", b: "#c99a63", w: "#fff6d6", k: "#1d1a26", y: "#ffb02e" },
-    art: ["a.........a", "aa.aaaaa.aa", "aaaaaaaaaaa", "awwwaaawwwa", "awkwaaawkwa", "awwwayawwwa", "aaaayyyaaaa", "aabbbybbbaa", "aabwbbbwbaa", "aabbbwbbbaa", "aabwbbbwbaa", ".aabbbbbaa.", "..aabbbaa..", "...y...y...", "..yyy.yyy.."] },
-  { file: "gen-z", name: ["gen-z"], sky: ["#1b69a0", "#3f9cc4", "#8fd0d6", "#d9f0dc"],
-    key: { a: "#f09a3e", b: "#c96a2b", w: "#fff6d6", k: "#14161f", p: "#f7a0a0" },
-    art: ["..............a...a.", "a.............aa.aa.", "aa............aaaaa.", ".aa..........aaaaaaa", "..a..........kkkkkkk", "..a...........kkakk.", "..aaabaaabaaaaaaapa.", "...aabaaabaaaaawww..", "...aabaaabaaaaaww...", "...aaaaaaaaaaaaa....", "...aawwwwwwwaaa.....", "...ab.ab...ab.ab....", "...ab.ab...ab.ab....", "...ww.ww...ww.ww...."] },
-  { file: "agent-personalities", name: ["agent-", "personalities"], sky: ["#3b4a63", "#5f7385", "#93a8a5", "#cfd8bd"],
-    key: { a: "#e8493f", b: "#2f7fd0", g: "#48b86a", y: "#ffd45e", w: "#fff6d6", k: "#1d1a26", t: "#6b4630" },
-    art: ["......aaaa....", ".....aaaaaa...", ".....awwwaak..", ".....awkwakkk.", ".....awwwakkk.", "....aaaaaa.k..", "...yaaaaaa....", "..gyyaaaaa....", ".bggyyaaaa....", ".bbggyaaaa....", ".bbbggaaa.....", "bbbb.aaa......", "bbb..k.k......", "bb.ttttttttt..", "b.............", "b............."] },
-  { file: "app-best-practices", name: ["app-best-", "practices"], sky: ["#5b2f5e", "#b04a62", "#f07a55", "#ffc862"],
-    key: { a: "#3f8f5a", b: "#24613f", g: "#a8cf6a", w: "#fff6d6", k: "#1d1a26" },
-    art: [".....bbbbbbb..........", "...bbaabaabbb...gggg..", "..baaabaaabaab.gggggg.", ".baaaabaaabaaabgggwkg.", ".bbbbbbbbbbbbbbgggggg.", "baaabaaabaaabaabggggg.", "baaabaaabaaabaabggg...", "bbbbbbbbbbbbbbbbgg....", ".gggggggggggggggg.....", "..ggg.......ggg.......", "..ggg.......ggg......."] },
-  { file: "kin", name: ["kin"], sky: ["#0b1d3a", "#12305a", "#1d5570", "#2c8a80"],
-    key: { a: "#e7dcc3", b: "#b79f7c", k: "#1d1a26", r: "#ef5b4c" },
-    art: ["...............aaa..", "a.............baaaa.", "aa...........bbakaaa", ".aa..........bbaaaak", "..aa.........bbaaaa.", "...aaaaaaaaaaarrr...", "...aaaaaaaaaaaar....", "...aaaaaaaaaaaaa....", "...aaaaaaaaaaaaa....", "...baaaaaaaaabaa....", "...ba.ba...ba.ba....", "...ba.ba...ba.ba....", "...bb.bb...bb.bb...."] },
+const APPS = [
+  { name: "rotcut", about: "screen time", sky: ["#3b7f9c", "#8cc7b0", "#f6e7a0", "#ffc073"], animal: "fox" },
+  { name: "kin", about: "diabetes", sky: ["#1b69a0", "#3f9cc4", "#8fd0d6", "#d9f0dc"], animal: "dog" },
+  { name: "wisp", about: "ai agent", sky: ["#3b4a63", "#5f7385", "#93a8a5", "#cfd8bd"], animal: "deer" },
+  { name: "rasumi", about: "resumes", sky: ["#5b2f5e", "#b04a62", "#f07a55", "#ffc862"], animal: "turtle" },
+  { name: "typa", about: "key sounds", sky: ["#0b1d3a", "#12305a", "#1d5570", "#2c8a80"], animal: "cat" },
 ];
 
-function projects() {
-  const W = PANEL * PROJECTS.length, H = 112;
+const RING = 240; // width of the repeating row of trees
+
+function apps() {
+  const W = PANEL * APPS.length, H = 112;
   const ground = (x) => 62 + ((x - W / 2) / W) ** 2 * 30;
   const base = new Canvas(W, H);
   base.fill((x, y) => {
     // Neighbouring skies dissolve into each other across 40px.
-    const p = Math.max(0, Math.min(PROJECTS.length - 1.001, x / PANEL - 0.5));
+    const p = Math.max(0, Math.min(APPS.length - 1.001, x / PANEL - 0.5));
     const i = Math.floor(p), t = (p - i - 0.5) * (PANEL / 40) + 0.5;
-    const sky = PROJECTS[t > (noise(x, y) + ((x + y) & 1)) / 2 ? i + 1 : i].sky;
+    const sky = APPS[t > (noise(x, y) + ((x + y) & 1)) / 2 ? i + 1 : i].sky;
     return ramp(sky, y / 72, x, y);
   });
   const disc = (cx, cy, r, colors) => base.fill((x, y) => {
@@ -246,10 +349,6 @@ function projects() {
     return d < r ? ramp(colors, d / r, x, y) : null;
   });
   disc(24, 56, 17, ["#fffbe0", "#ffe58a"]);
-  cloud(base, 92, 24, 34);
-  cloud(base, 134, 38, 26);
-  cloud(base, 176, 14, 40, "#b9c6c4", "#5f7385");
-  cloud(base, 218, 20, 34, "#b9c6c4", "#5f7385");
   const BOW = ["#ef5b4c", "#f7a94a", "#ffd45e", "#5cc46a", "#3f9cc4", "#8a6fc0"];
   base.fill((x, y) => {
     const d = Math.hypot(x - 212, y - 66);
@@ -265,34 +364,53 @@ function projects() {
     if (d < 1) return x > 350 ? "#3c9a84" : "#9fdc74";
     return ramp(["#23704f", "#17534a", "#0f3a3e", "#0b2530"], d / 40, x, y);
   });
-  for (let x = 4; x < W; x += 6 + Math.floor(noise(x) * 7)) {
-    const centre = (x % PANEL) - PANEL / 2;
-    if (Math.abs(centre) < 16) continue;
-    const plant = PLANTS[noise(x, 5) > 0.55 ? "THIRD_QUARTILE" : "SECOND_QUARTILE"];
-    const [a, b] = x > 345 ? ["#2c8a80", "#1d5570"] : CROPS[Math.floor(noise(x, 9) * 4)];
-    base.sprite(plant, { a, b, t: "#6b4630" }, x - 3, Math.round(ground(x)) + 2 - plant.length);
-  }
-  PROJECTS.forEach((p, i) => {
-    const mid = i * PANEL + PANEL / 2;
-    base.sprite(p.art, p.key, Math.round(mid - p.art[0].length / 2), Math.round(ground(mid)) + 1 - p.art.length);
-    p.name.forEach((line, n) => base.text(line, Math.round(mid - textWidth(line) / 2), 78 + n * 12 + (p.name.length === 1 ? 6 : 0), CREAM, "#081a22"));
-  });
+  // The row of trees repeats every RING pixels and moves one repeat per loop.
+  const trees = [];
+  for (let x = 0; x < RING - 4; x += 7 + Math.floor(noise(x) * 12)) trees.push(x);
 
-  const frames = Array.from({ length: FRAMES }, (_, f) => {
+  const frames = Array.from({ length: LOOP }, (_, f) => {
     const c = new Canvas(W, H);
     c.px.set(base.px);
+    const sway = Math.round(Math.sin(turn(f)) * 8);
+    cloud(c, 98 + sway, 24, 34);
+    cloud(c, 140 - sway, 38, 26);
+    cloud(c, 178 + sway, 14, 40, "#b9c6c4", "#5f7385");
+    cloud(c, 214 - sway, 21, 34, "#b9c6c4", "#5f7385");
+    c.sprite(KITE, { r: "#ef5b4c", y: "#ffd45e" }, 112 + Math.round(Math.sin(turn(f, 3)) * 5), 30 + Math.round(Math.sin(turn(f, 5)) * 3));
     for (let i = 0; i < 26; i++) {
       const x = 344 + Math.floor(noise(i, 21) * 78), y = 3 + Math.floor(noise(i, 22) * 40);
-      if (Math.hypot(x - 402, y - 18) > 11 && (f + Math.floor(noise(i, 23) * FRAMES)) % FRAMES > 3) c.set(x, y, i % 4 ? "#8fd0d6" : CREAM);
+      if (Math.hypot(x - 402, y - 18) > 11 && (f + Math.floor(noise(i, 23) * 60)) % 60 > 15) c.set(x, y, i % 4 ? "#8fd0d6" : CREAM);
     }
+    if (f >= 300 && f < 324) for (let t = 0; t < 7; t++) c.set(392 - (f - 300) * 2 + t, 6 + (f - 300) - t / 2, t < 3 ? CREAM : "#8fd0d6");
     for (let i = 0; i < 16; i++) {
-      const x = 176 + Math.floor(noise(i, 31) * 74), y = 22 + ((Math.floor(noise(i, 32) * 36) + f * 3) % 36);
+      const x = 176 + Math.floor(noise(i, 31) * 74), y = 22 + ((Math.floor(noise(i, 32) * 40) + f * 2) % 40);
       c.rect(x, y, 1, 2, "#cfe6e4");
     }
+    for (let ring = 0; ring <= W + RING; ring += RING)
+      for (const t of trees) {
+        const x = ring + t - Math.floor((f / LOOP) * RING);
+        if (x < -6 || x > W + 6) continue;
+        const art = PLANTS[noise(t, 5) > 0.55 ? "THIRD_QUARTILE" : "SECOND_QUARTILE"];
+        const [a, b] = x > 345 ? ["#5cc4a4", "#2f8f7c"] : CROPS[Math.floor(noise(t, 9) * 4)];
+        const tree = new Canvas(art[0].length, art.length);
+        tree.sprite(art, { a, b, t: "#6b4630" }, 0, 0);
+        c.stamp(tree, x - 3, Math.round(ground(x)) + 3 - art.length, "#0d2f33");
+      }
+    APPS.forEach((p, i) => {
+      const mid = i * PANEL + PANEL / 2;
+      animal(c, p.animal, mid, Math.round(ground(mid)) + 2, ((f + i * 5) % 24) / 24);
+      c.text(p.name, Math.round(mid - textWidth(p.name)), 74, CREAM, "#081a22", 2);
+      c.text(p.about, Math.round(mid - textWidth(p.about) / 2), 96, "#9fd8c4", "#081a22");
+    });
     c.roundCorners();
     return c;
   });
-  PROJECTS.forEach((p, i) => save(`project-${p.file}.gif`, frames.map((c) => c.slice(i * PANEL, PANEL))));
+  // One GIF per app so each can link to its own page.
+  APPS.forEach((app, i) => {
+    const panel = frames.map((c) => c.slice(i * PANEL, PANEL));
+    saveLoop(`app-${app.name}`, panel);
+    save(`app-${app.name}-still.gif`, [panel[0]]);
+  });
 }
 
 // ---- link buttons ------------------------------------------------------------
@@ -301,8 +419,7 @@ const ICONS = {
   x: ["##.....##", "###...##.", ".###.##..", "..####...", "...###...", "...####..", "..##.###.", ".##...###", "##.....##"],
   linkedin: ["##.......", "##.......", ".........", "##.#####.", "##.######", "##.##..##", "##.##..##", "##.##..##", "##.##..##"],
   site: ["...###...", ".##.#.##.", ".#..#..#.", "#########", "#..#.#..#", "#########", ".#..#..#.", ".##.#.##.", "...###..."],
-  coffee: ["..#..#...", ".#..#....", ".........", "#######..", "########.", "#######.#", "########.", "#######..", ".#####..."],
-  heart: [".........", ".##...##.", "####.####", "#########", "#########", ".#######.", "..#####..", "...###...", "....#...."],
+  chat: [".#######.", "#########", "#.##.##.#", "#########", "#########", ".#######.", "..##.....", "..#......", "........."],
 };
 function button(file, icon, label, [face, light, dark]) {
   const w = label ? 9 + 18 + textWidth(label) : 19;
@@ -317,13 +434,16 @@ function button(file, icon, label, [face, light, dark]) {
 }
 
 const only = process.argv[2];
-if (!only || only === "hero") save("hero.gif", hero(await contributions()));
+if (!only || only === "hero") {
+  const frames = hero(await contributions());
+  saveLoop("hero", frames);
+  save("hero-still.gif", [frames[0]]); // for visitors who prefer reduced motion
+}
 if (!only) {
-  projects();
+  apps();
   const navy = ["#14596f", "#1c7f8c", "#0b2530"];
   button("x", "x", "", navy);
   button("linkedin", "linkedin", "", navy);
-  button("site", "site", "kopontech.com", ["#c2512f", "#f08a55", "#7a2c22"]);
-  button("coffee", "coffee", "buy me a coffee", navy);
-  button("kofi", "heart", "ko-fi", navy);
+  button("site", "site", "kopontech.com", navy);
+  button("book", "chat", "work with me", ["#c2512f", "#f08a55", "#7a2c22"]);
 }

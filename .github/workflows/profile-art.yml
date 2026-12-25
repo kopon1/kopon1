@@ -1,9 +1,10 @@
 name: Profile art
 
-# Redraws the contribution island in assets/hero.gif every Monday.
+# Redraws the contribution island in assets/hero.webp on the 1st of each month.
+# Monthly, because every redraw adds about 1.3 MB to the repo's history.
 on:
   schedule:
-    - cron: "17 1 * * 1"
+    - cron: "17 1 1 * *"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
       - run: node scripts/draw.mjs hero
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -24,5 +26,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/hero.gif
+          git add assets/hero.webp assets/hero-still.gif
           git diff --cached --quiet || { git commit -m "Redraw contribution island"; git push; }

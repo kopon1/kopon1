@@ -1,26 +1,25 @@
-<a href="https://www.kopontech.com/"><img src="assets/hero.gif" alt="Pixel-art island at sunrise with the name Justine in the sky. Each plant on the hill is a day of GitHub contributions from the last year." width="100%" /></a>
+<a href="https://www.kopontech.com/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/hero-still.gif"><img src="assets/hero.webp" alt="Pixel-art island at sunrise with the name Justine in the sky. Each plant on the hill is a day of GitHub contributions from the last year, and a snake is eating them." width="100%"></picture></a>
 
-I'm CEO and founder of [Kopon Technologies](https://www.kopontech.com/). I build AI-powered web and mobile apps for founders.
+I'm working on [Rotcut](https://www.kopontech.com/rotcut), an iPhone app that makes a game of getting off your phone.
 
-I also make open-source skills for AI coding agents, so they say less and decide more.
+I'm a self-taught developer from the Philippines, open to freelance, team and startup work.
 
-<a href="https://x.com/trustinpolo"><img src="assets/button-x.gif" alt="X" height="38" /></a> <a href="https://www.linkedin.com/in/justineladlad/"><img src="assets/button-linkedin.gif" alt="LinkedIn" height="38" /></a> <a href="https://www.kopontech.com/"><img src="assets/button-site.gif" alt="kopontech.com" height="38" /></a>
+<a href="https://x.com/trustinpolo"><img src="assets/button-x.gif" alt="X" height="38" /></a> <a href="https://www.linkedin.com/in/justineladlad/"><img src="assets/button-linkedin.gif" alt="LinkedIn" height="38" /></a> <a href="https://www.kopontech.com/"><img src="assets/button-site.gif" alt="kopontech.com" height="38" /></a> <a href="https://www.kopontech.com/book"><img src="assets/button-book.gif" alt="Work with me" height="38" /></a>
+
+**Experience**
+
+- CEO and founder @ [Kopon Technologies](https://www.kopontech.com/) (apps, websites and AI tools)
+- Creator of [Rotcut](https://apps.apple.com/us/app/rotcut/id6763635004) (on the App Store)
+- [Video editor](https://www.kopontech.com/editor) for 5+ years (media teams and corporate events)
+
+**Accomplishments**
+
+- [Published my first app](https://www.kopontech.com/blog/first-app) 145 days after my first line of code
+- [Built Kin in four days](https://www.kopontech.com/blog/kin-hackathon) for the #BuildHybridAI hackathon
+- Built 12 apps across iPhone, Android, Mac and web, including [Wisp](https://wisp.kopontech.com), [Rasumi](https://www.rasumi.app) and [Typa](https://www.kopontech.com/typa)
 
 **Open source**
 
-- [clear-thinking](https://github.com/kopon1/clear-thinking): turns a vague decision into one straight recommendation
-- [gen-z](https://github.com/kopon1/gen-z): your coding agent, same answers, none of the yapping
-- [agent-personalities](https://github.com/kopon1/agent-personalities): swappable personalities that change tone, never skill
-- [app-best-practices](https://github.com/kopon1/app-best-practices): checklists for the things coding agents routinely skip
-- [kin](https://github.com/kopon1/kin): a diabetes companion that remembers you and works offline
+- Skills for AI coding agents: [clear-thinking](https://github.com/kopon1/clear-thinking), [gen-z](https://github.com/kopon1/gen-z), [agent-personalities](https://github.com/kopon1/agent-personalities) and [app-best-practices](https://github.com/kopon1/app-best-practices)
 
-**Work with me**
-
-- Claude API integrations, MCP servers and agent tooling
-- SaaS, AI automation and full-stack builds
-
-<a href="https://github.com/kopon1/clear-thinking"><img src="assets/project-clear-thinking.gif" alt="clear-thinking: an owl at dawn" width="20%" /></a><a href="https://github.com/kopon1/gen-z"><img src="assets/project-gen-z.gif" alt="gen-z: a cat in sunglasses at midday" width="20%" /></a><a href="https://github.com/kopon1/agent-personalities"><img src="assets/project-agent-personalities.gif" alt="agent-personalities: a parrot under a rainbow" width="20%" /></a><a href="https://github.com/kopon1/app-best-practices"><img src="assets/project-app-best-practices.gif" alt="app-best-practices: a turtle at sunset" width="20%" /></a><a href="https://github.com/kopon1/kin"><img src="assets/project-kin.gif" alt="kin: a dog under the moon" width="20%" /></a>
-
-These skills are free. If they help you, you can support the work:
-
-<a href="https://buymeacoffee.com/daxcalloway"><img src="assets/button-coffee.gif" alt="Buy me a coffee" height="38" /></a> <a href="https://ko-fi.com/olivebranchtick"><img src="assets/button-kofi.gif" alt="Ko-fi" height="38" /></a>
+<p><a href="https://www.kopontech.com/rotcut"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/app-rotcut-still.gif"><img src="assets/app-rotcut.webp" alt="Rotcut, screen time: a fox at dawn" width="20%"></picture></a><a href="https://kin.kopontech.com"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/app-kin-still.gif"><img src="assets/app-kin.webp" alt="Kin, diabetes companion: a dog at midday" width="20%"></picture></a><a href="https://wisp.kopontech.com"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/app-wisp-still.gif"><img src="assets/app-wisp.webp" alt="Wisp, AI agent: a deer under a rainbow" width="20%"></picture></a><a href="https://www.rasumi.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/app-rasumi-still.gif"><img src="assets/app-rasumi.webp" alt="Rasumi, resume builder: a turtle at sunset" width="20%"></picture></a><a href="https://www.kopontech.com/typa"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/app-typa-still.gif"><img src="assets/app-typa.webp" alt="Typa, keyboard sounds: a cat in sunglasses at night" width="20%"></picture></a></p>

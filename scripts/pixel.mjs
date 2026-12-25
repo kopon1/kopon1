@@ -45,12 +45,25 @@ export class Canvas {
   sprite(rows, key, x, y) {
     rows.forEach((row, j) => [...row].forEach((ch, i) => key[ch] && this.set(x + i, y + j, key[ch])));
   }
-  text(str, x, y, hex, shadow) {
-    if (shadow) this.text(str, x + 1, y + 1, shadow);
+  /** Copy another canvas on top, with an optional one-pixel outline around its shape. */
+  stamp(src, x, y, outline) {
+    const solid = (i, j) => i >= 0 && j >= 0 && i < src.w && j < src.h && src.px[j * src.w + i];
+    const ink = outline && color(outline);
+    for (let j = -1; j <= src.h; j++)
+      for (let i = -1; i <= src.w; i++) {
+        const tx = x + i, ty = y + j;
+        if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) continue;
+        const own = solid(i, j);
+        if (own) this.px[ty * this.w + tx] = own;
+        else if (ink && (solid(i - 1, j) || solid(i + 1, j) || solid(i, j - 1) || solid(i, j + 1))) this.px[ty * this.w + tx] = ink;
+      }
+  }
+  text(str, x, y, hex, shadow, size = 1) {
+    if (shadow) this.text(str, x + size, y + size, shadow, null, size);
     for (const ch of str) {
       const g = glyph(ch);
-      g.forEach((row, j) => [...row].forEach((c, i) => c === "#" && this.set(x + i, y + j, hex)));
-      x += g[0].length + 1;
+      g.forEach((row, j) => [...row].forEach((c, i) => c === "#" && this.rect(x + i * size, y + j * size, size, size, hex)));
+      x += (g[0].length + 1) * size;
     }
   }
   roundCorners() {
@@ -96,42 +109,57 @@ const glyph = (ch) => {
 };
 export const textWidth = (s) => [...s].reduce((n, ch) => n + glyph(ch)[0].length + 1, -1);
 
+const table = new Int32Array(4096 * 256); // (generation << 12) | code
+let generation = 0;
 function lzw(pixels) {
-  const out = [];
-  let bits = 0, acc = 0, size = 9, next = 258, dict = new Map();
+  let out = new Uint8Array(1 << 16), len = 0;
+  let bits = 0, acc = 0, size = 9, next = 258;
   const emit = (code) => {
     acc |= code << bits;
     bits += size;
     while (bits >= 8) {
-      out.push(acc & 255);
+      if (len === out.length) {
+        const bigger = new Uint8Array(len * 2);
+        bigger.set(out);
+        out = bigger;
+      }
+      out[len++] = acc & 255;
       acc >>>= 8;
       bits -= 8;
     }
   };
+  const reset = () => {
+    if (++generation > 500000) {
+      table.fill(0);
+      generation = 1;
+    }
+    next = 258;
+  };
   emit(256);
+  reset();
   let cur = pixels[0];
   for (let i = 1; i < pixels.length; i++) {
     const key = (cur << 8) | pixels[i];
-    if (dict.has(key)) {
-      cur = dict.get(key);
+    const hit = table[key];
+    if (hit >> 12 === generation) {
+      cur = hit & 4095;
       continue;
     }
     emit(cur);
     if (next < 4096) {
-      dict.set(key, next);
+      table[key] = (generation << 12) | next;
       if (next++ === 1 << size) size++;
     } else {
       emit(256);
-      dict = new Map();
-      next = 258;
+      reset();
       size = 9;
     }
     cur = pixels[i];
   }
   emit(cur);
   emit(257);
-  if (bits) out.push(acc & 255);
-  return out;
+  if (bits) emit(0);
+  return out.subarray(0, len);
 }
 
 /** Encode frames as a looping GIF, storing only what changed between frames. */
@@ -139,9 +167,9 @@ export function gif(frames, { scale = 4, delay = 16 } = {}) {
   const { w, h } = frames[0];
   const u16 = (n) => [n & 255, n >> 8];
   const chunks = [Buffer.from("GIF89a"), Buffer.from([...u16(w * scale), ...u16(h * scale), 0xf7, 0, 0])];
-  const table = Buffer.alloc(768);
-  palette.forEach((hex, i) => table.writeUIntBE(parseInt(hex.slice(1), 16), i * 3, 3));
-  chunks.push(table);
+  const colors = Buffer.alloc(768);
+  palette.forEach((hex, i) => colors.writeUIntBE(parseInt(hex.slice(1), 16), i * 3, 3));
+  chunks.push(colors);
   if (frames.length > 1) chunks.push(Buffer.from([0x21, 0xff, 11, ...Buffer.from("NETSCAPE2.0"), 3, 1, 0, 0, 0]));
   frames.forEach((f, n) => {
     const prev = frames[n - 1];
@@ -167,8 +195,8 @@ export function gif(frames, { scale = 4, delay = 16 } = {}) {
     chunks.push(Buffer.from([0x2c, ...u16(x0 * scale), ...u16(y0 * scale), ...u16(fw), ...u16(fh), 0, 8]));
     const data = lzw(px);
     for (let i = 0; i < data.length; i += 255) {
-      const part = data.slice(i, i + 255);
-      chunks.push(Buffer.from([part.length, ...part]));
+      const part = data.subarray(i, i + 255);
+      chunks.push(Buffer.from([part.length]), part);
     }
     chunks.push(Buffer.from([0]));
   });
