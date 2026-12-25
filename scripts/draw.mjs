@@ -113,23 +113,11 @@ const CROPS = [
 ];
 
 let letters;
-const LETTER_MIDS = [13, 45, 75, 99.5, 117.5, 141, 174.5]; // J u s t i n e
-const LETTER_ENDS = [29, 61, 89, 111, 124, 157, Infinity];
-function bigWord(c, x, y, sweep) {
+function bigWord(c, x, y) {
   letters ??= bigWordPixels();
   const left = x - Math.round(letters.width / 2);
-  // each letter hops as the light reaches it
-  const hop = (a) => {
-    const mid = LETTER_MIDS[LETTER_ENDS.findIndex((end) => a < end)];
-    const t = (sweep - mid + 22) / 44;
-    return t > 0 && t < 1 ? Math.round(Math.sin(t * Math.PI) * 6) : 0;
-  };
-  const lifted = letters.pixels.map(([a, b]) => [a, b, y + b - hop(a)]);
-  for (const [a, , py] of lifted) { c.set(left + a + 1, py + 1, "#0d3a52"); c.set(left + a + 2, py + 2, "#0d3a52"); }
-  for (const [a, b, py] of lifted) {
-    const glint = Math.abs(a - b * 0.5 - sweep) < 5;
-    c.set(left + a, py, glint ? "#ffffff" : ramp(["#ffffff", CREAM, "#ffd98a", "#ffc073"], (b + 10) / 46, left + a, py));
-  }
+  for (const [a, b] of letters.pixels) { c.set(left + a + 1, y + b + 1, "#0d3a52"); c.set(left + a + 2, y + b + 2, "#0d3a52"); }
+  for (const [a, b] of letters.pixels) c.set(left + a, y + b, ramp(["#ffffff", CREAM, "#ffd98a", "#ffc073"], (b + 10) / 46, left + a, y + b));
 }
 function bigWordPixels() {
   // Geometric letters for "Justine": stems, rings and arches. y is the x-height line.
@@ -233,7 +221,7 @@ function hero(calendar) {
     }
   }
   while (w < weeks.length + 24) { w++; step(); }
-  const BODY = 18, REGROW = Math.round(LOOP * 0.55), SPEED = path.length / REGROW;
+  const BODY = 18, RUN = LOOP / 2, REGROW = Math.round(RUN * 0.62), SPEED = path.length / REGROW;
   /** Position at any point along the path, with the corners rounded off. */
   const track = path.map(([i, day]) => exact(i, day));
   const along = (n) => {
@@ -260,7 +248,7 @@ function hero(calendar) {
       const [a, b] = cropOf(i);
       plots.push({ x, y, ...(cell.contributionCount && grow(i, day, cell.contributionCount)),
         key: { a, b, h: "#fffbe0", t: "#6b4630", f: i / weeks.length > 0.45 && i / weeks.length < 0.62 ? "#ef5b4c" : "#ffcf4d" },
-        gone: (eatenAt.get(i * 7 + day) ?? 0) / SPEED, back: REGROW + 6 + (i / weeks.length) * 90 });
+        gone: (eatenAt.get(i * 7 + day) ?? 0) / SPEED, back: REGROW + 4 + (i / weeks.length) * 48 });
     });
   const SPROUT = ["a.a", ".b."];
 
@@ -284,10 +272,10 @@ function hero(calendar) {
     for (let i = 0; i < 7; i++) cloud(c, Math.round(i * 80 + 30 - drift(80)), 18 + ((i * 7) % 3) * 5, 22, "#5fb3b8", "#3b93a5", "#2f7f98");
     for (let i = 0; i < 5; i++) cloud(c, Math.round(i * 141 + 60 - drift(141)), 64, 40, "#d6f0dc", "#8fcfc4", "#62aeb2");
     flock(c, f, { x: 60, y: 30, dir: 1, big: false });
-    bigWord(c, CX, 40, (f % (LOOP / 2)) * 2 - 60);
+    flock(c, f, { x: 330, y: 20, dir: -1, big: true });
+    bigWord(c, CX, 40);
     const near = [0, 1, 2, 3].map((i) => Math.round(i * 212 - 40 - drift(212)));
     for (const x of near) cloud(c, x, 86, 72);
-    flock(c, f, { x: 330, y: 20, dir: -1, big: true });
 
     // the island turns: its shading and shoreline travel left
     const shift = (Math.floor(f / 2) * 2 / LOOP) * 212;
@@ -323,13 +311,14 @@ function hero(calendar) {
     for (let i = -20; i <= 14; i++) for (let j = 0; j < 4; j++) if ((i + 3) ** 2 / 290 + (j - 1.5) ** 2 / 4 < 1) c.set(cx + i, ground(cx + i) + 1 + j, SHADE);
     animal(c, "carabao", cx, Math.round(ground(cx)) + 2, (f % 24) / 24);
 
+    const g = f % RUN; // frame within the snake's current run
     for (const p of plots) {
-      const grown = p.plant && (f < p.gone || f >= p.back);
+      const grown = p.plant && (g < p.gone || g >= p.back);
       if (!grown) {
         c.rect(p.x - 1, p.y, 3, 1, "#123f3c");
         continue;
       }
-      const age = f - p.back;
+      const age = g - p.back;
       const art = age >= 0 && age < 5 ? SPROUT : age >= 0 && age < 9 ? p.young : p.plant;
       const spring = age >= 5 && age < 13 ? Math.round(Math.sin(((age - 5) / 8) * Math.PI) * 3) : 0;
       const long = Math.min(5, 1 + (art.length >> 1));
@@ -341,8 +330,8 @@ function hero(calendar) {
     }
 
     // snake
-    const head = f * SPEED;
-    if (f < REGROW + BODY / SPEED) {
+    const head = g * SPEED;
+    if (g < REGROW + BODY / SPEED) {
       // discs along a smooth curve, thin at the tail
       const disc = (x, y, r, hex) => {
         for (let j = Math.floor(y - r); j <= y + r; j++) for (let i = Math.floor(x - r); i <= x + r; i++) if ((i - x) ** 2 + (j - y) ** 2 <= r * r) c.set(i, j, hex);
@@ -375,7 +364,7 @@ function hero(calendar) {
         // crumbs from the last few bites
         for (let n = Math.max(0, Math.floor(head) - 5); n <= head; n++) {
           if (!eatenBy.has(n)) continue;
-          const [px, py] = along(n), age = f - n / SPEED;
+          const [px, py] = along(n), age = g - n / SPEED;
           for (let i = 0; i < 4; i++) c.set(px + (noise(n, i) - 0.5) * (6 + age * 2), py - 6 - age * 0.9 + age * age * 0.12 - noise(i, n) * 3, i % 2 ? eatenBy.get(n)[0] : CREAM);
         }
       }
