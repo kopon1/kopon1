@@ -221,7 +221,7 @@ function hero(calendar) {
     }
   }
   while (w < weeks.length + 24) { w++; step(); }
-  const BODY = 18, RUN = LOOP / 2, REGROW = Math.round(RUN * 0.62), SPEED = path.length / REGROW;
+  const BODY = 18, RUN = LOOP, REGROW = Math.round(RUN * 0.46), SPEED = path.length / REGROW;
   /** Position at any point along the path, with the corners rounded off. */
   const track = path.map(([i, day]) => exact(i, day));
   const along = (n) => {
@@ -248,7 +248,7 @@ function hero(calendar) {
       const [a, b] = cropOf(i);
       plots.push({ x, y, ...(cell.contributionCount && grow(i, day, cell.contributionCount)),
         key: { a, b, h: "#fffbe0", t: "#6b4630", f: i / weeks.length > 0.45 && i / weeks.length < 0.62 ? "#ef5b4c" : "#ffcf4d" },
-        gone: (eatenAt.get(i * 7 + day) ?? 0) / SPEED, back: REGROW + 4 + (i / weeks.length) * 48 });
+        gone: (eatenAt.get(i * 7 + day) ?? 0) / SPEED, back: REGROW + 6 + (i / weeks.length) * 110 });
     });
   const SPROUT = ["a.a", ".b."];
 
