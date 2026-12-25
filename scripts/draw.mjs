@@ -10,7 +10,7 @@ import { Canvas, gif, ramp, textWidth } from "./pixel.mjs";
 
 const LOGIN = "kopon1";
 const OUT = new URL("../assets/", import.meta.url);
-const LOOP = 600; // frames in one full turn of the world, at 25 frames a second
+const LOOP = 384; // frames in one full turn of the world, at 25 frames a second
 const DELAY = 4;
 const INK = "#0b2530";
 const CREAM = "#fff6d6";
@@ -51,18 +51,21 @@ async function contributions() {
 
 // ---- shared scenery -------------------------------------------------------
 
-function cloud(c, x, y, w, light = "#fff6d6", shade = "#a9d8cf") {
-  const bumps = [[0.22, 0.17], [0.48, 0.25], [0.75, 0.16]];
+function cloud(c, x, y, w, light = "#ffffff", shade = "#a9d8cf", belly = "#7fbfc0") {
+  const bumps = [[0.2, 0.15], [0.42, 0.24], [0.62, 0.19], [0.82, 0.13]];
   for (let i = 0; i < w; i++) {
     let top = 2;
     for (const [cx, r] of bumps) {
       const d = (i / w - cx) / r;
-      if (Math.abs(d) < 1) top = Math.max(top, Math.sqrt(1 - d * d) * r * w * 0.75);
+      if (Math.abs(d) < 1) top = Math.max(top, Math.sqrt(1 - d * d) * r * w * 0.8);
     }
     if (i < 2 || i > w - 3) top = 1;
-    for (let j = 0; j < top; j++) c.set(x + i, y - j, ramp([shade, light], j / 5, x + i, y - j));
+    // the sun is on the right, so right-hand sides catch more light
+    for (let j = 0; j < top; j++) c.set(x + i, y - j, ramp([belly, shade, light, light], j / (w * 0.13) + (i / w) * 0.25 - 0.1, x + i, y - j));
   }
 }
+
+const BIRDS = [["#.......#", ".##...##.", "...###...", "....#...."], [".........", "###...###", "...###...", "....#...."], [".........", "...###...", ".##.#.##.", "#.......#"], [".........", "###...###", "...###...", "....#...."]];
 
 // ---- hero: every day of the year is a plot on the island --------------------
 
@@ -164,11 +167,24 @@ function bigWordPixels() {
   return { pixels, width };
 }
 
+const SHADE = "#114540"; // cast shadows, falling away from the sun
 const KITE = ["....r....", "...rry...", "..rrryy..", ".rrrryyy.", "rrrrryyyy", ".yyyyrrr.", "..yyyrr..", "...yyr...", "....y...."];
 const BOAT = [
   ".......s........", ".......ss.......", ".......sss......", ".......ssss.....", ".......sssss....",
   ".......ssssss...", ".......m........", "w......m.......w", ".wwwwwwwwwwwwww.", "..dddddddddddd..",
 ];
+
+/** Birds in a loose V that cross the picture once per loop. */
+function flock(c, f, { x, y, dir, big }) {
+  const W = c.w + 80;
+  for (const [i, dx, dy] of [[0, 0, 0], [1, -13, 5], [2, -11, -6], [3, -26, 9], [4, -24, -10]]) {
+    const px = Math.round(mod(x + dir * ((f / LOOP) * W + (big ? dx * 1.3 : dx)), W) - 40);
+    const py = Math.round(y + (big ? dy : dy * 0.5) + Math.sin(turn(f, 4) + i) * 1.5);
+    const pose = Math.floor((f + i * 5) / 4) % 4;
+    if (big) { c.sprite(BIRDS[pose], { "#": INK }, px + 1, py + 1); c.sprite(BIRDS[pose], { "#": CREAM }, px, py); }
+    else c.sprite([["#...#", ".#.#.", "..#.."], [".....", "##.##", "..#.."]][pose & 1], { "#": "#0f3d56" }, px, py);
+  }
+}
 
 function hero(calendar) {
   const W = 424, H = 218, CREST = 108, R = 700, CX = W / 2;
@@ -179,6 +195,8 @@ function hero(calendar) {
   sky.fill((x, y) => {
     const sun = Math.hypot(x - 330, (y - 122) * 1.05);
     if (sun < 27) return ramp(["#fffbe0", "#ffe58a"], sun / 27, x, y);
+    const above = ground(x) - y; // the air glows where it meets the island
+    if (above < 20 && above > 0 && (1 - above / 20) * 0.85 > noise(x, y) * 0.5 + (((x + y) & 1) ? 0.4 : 0.1)) return "#fff6d6";
     return ramp(SKY, y / 142 + Math.max(0, 0.2 - sun / 420), x, y);
   });
 
@@ -261,10 +279,15 @@ function hero(calendar) {
         c.rect(Math.round(rx), Math.round(ry), 2, 2, r < 36 ? "#fffbe0" : "#ffe58a");
       }
     }
-    // clouds drift right to left; each layer moves one whole gap per loop
-    for (let i = 0; i < 5; i++) cloud(c, Math.round(i * 120 + 70 - (f / LOOP) * 120), 22 + (i % 2) * 6, 30, "#7cc4c0", "#3b93a5");
-    for (let i = 0; i < 4; i++) cloud(c, Math.round(i * 170 + 20 - (f / LOOP) * 170), 78, 52);
+    // three layers of cloud: the closer they are, the bigger and faster
+    const drift = (gap) => (f / LOOP) * gap;
+    for (let i = 0; i < 7; i++) cloud(c, Math.round(i * 80 + 30 - drift(80)), 18 + ((i * 7) % 3) * 5, 22, "#5fb3b8", "#3b93a5", "#2f7f98");
+    for (let i = 0; i < 5; i++) cloud(c, Math.round(i * 141 + 60 - drift(141)), 64, 40, "#d6f0dc", "#8fcfc4", "#62aeb2");
+    flock(c, f, { x: 60, y: 30, dir: 1, big: false });
     bigWord(c, CX, 40, (f % (LOOP / 2)) * 2 - 60);
+    const near = [0, 1, 2, 3].map((i) => Math.round(i * 212 - 40 - drift(212)));
+    for (const x of near) cloud(c, x, 86, 72);
+    flock(c, f, { x: 330, y: 20, dir: -1, big: true });
 
     // the island turns: its shading and shoreline travel left
     const shift = (Math.floor(f / 2) * 2 / LOOP) * 212;
@@ -279,7 +302,12 @@ function hero(calendar) {
         else if (depth < 1) c.set(x, y, "#9fdc74");
         else {
           const hills = Math.sin(u * 3 + depth / 9) * Math.sin(u * 2 - depth / 14) * 0.24;
-          c.set(x, y, ramp(["#2f8f58", "#1f6e52", "#17534a"], depth / 70 + 0.08 + hills, x, y));
+          let shadow = 0;
+          for (const cx of near) {
+            const d = ((x - cx - 22) / 46) ** 2 + ((depth - 30) / 17) ** 2;
+            if (d < 1) shadow = 0.26 * Math.min(1, (1 - d) * 3);
+          }
+          c.set(x, y, ramp(["#7ccf6e", "#3da35f", "#27805a", "#1a5f50", "#12464a"], Math.min(depth / 9, 1) * 0.2 + depth / 95 + hills + shadow, x, y));
         }
       }
     }
@@ -290,11 +318,9 @@ function hero(calendar) {
       for (let t = 0; t < 16; t++) c.set(kx + dx + 4 - t * 0.5 + Math.sin(t / 2 + turn(f, 12)) * 1.5, ky + dy + 9 + t, t % 4 === 3 ? r : CREAM);
       c.sprite(KITE, { r, y }, kx + dx, ky + dy);
     }
-    // birds cross the sky once per loop
-    for (const [bx, by, p] of [[246, 14, 0], [257, 10, 3], [268, 16, 6], [281, 12, 1]])
-      c.sprite((f + p * 3) % 14 < 7 ? ["#...#", ".#.#.", "..#.."] : [".....", "##.##", "..#.."], { "#": INK }, mod(bx + (f / LOOP) * (W + 20), W + 20) - 10, by);
     // the carabao walks over the hill once per loop
     const cx = mod(200 + (f / LOOP) * (W + 60), W + 60) - 30;
+    for (let i = -20; i <= 14; i++) for (let j = 0; j < 4; j++) if ((i + 3) ** 2 / 290 + (j - 1.5) ** 2 / 4 < 1) c.set(cx + i, ground(cx + i) + 1 + j, SHADE);
     animal(c, "carabao", cx, Math.round(ground(cx)) + 2, (f % 24) / 24);
 
     for (const p of plots) {
@@ -306,6 +332,8 @@ function hero(calendar) {
       const age = f - p.back;
       const art = age >= 0 && age < 5 ? SPROUT : age >= 0 && age < 9 ? p.young : p.plant;
       const spring = age >= 5 && age < 13 ? Math.round(Math.sin(((age - 5) / 8) * Math.PI) * 3) : 0;
+      const long = Math.min(5, 1 + (art.length >> 1));
+      c.rect(p.x - long - 1, p.y + 1, long + 3, 2, SHADE);
       const leaf = new Canvas(art[0].length, art.length);
       leaf.sprite(art, p.key, 0, 0);
       c.stamp(leaf, p.x - (art[0].length >> 1), p.y - art.length + 1 - spring, "#0d2f33");
@@ -324,6 +352,7 @@ function hero(calendar) {
         const [x, y] = along(n), back = (n - (head - BODY)) / BODY;
         body.push([x, y - 2, Math.min(2.3, 0.7 + back * 4), n]);
       }
+      for (const [x, y, r] of body) disc(x - 2.5, y + 3, r + 0.6, SHADE);
       for (const [x, y, r] of body) disc(x, y, r + 1.1, INK);
       for (const [x, y, r, n] of body) disc(x, y, r, skin[Math.floor(n)][n % 3 < 0.8 ? 1 : 0]);
       for (const [x, y, r, n] of body) if (r > 1.8 && n % 3 >= 0.8) c.set(x - 0.6, y - 0.9, "#fffbe0");
@@ -331,7 +360,7 @@ function hero(calendar) {
         const [x, y0] = along(head), [bx, by] = along(Math.max(0, head - 0.7)), y = y0 - 2;
         const len = Math.hypot(x - bx, y0 - by) || 1, ux = (x - bx) / len, uy = (y0 - by) / len;
         const [face, edge] = skin[Math.floor(head)];
-        if (f % 30 < 9) for (let i = 5; i < 9; i++) for (const side of i === 8 ? [-1, 1] : [0]) c.set(x + ux * i - uy * side, y + uy * i + ux * side, "#ef5b4c");
+        if (f % 32 < 9) for (let i = 5; i < 9; i++) for (const side of i === 8 ? [-1, 1] : [0]) c.set(x + ux * i - uy * side, y + uy * i + ux * side, "#ef5b4c");
         // a round face that always looks at the viewer, so it stays readable at any angle
         const hx = Math.round(x), hy = Math.round(y);
         disc(hx, hy, 5.4, INK);
@@ -355,10 +384,10 @@ function hero(calendar) {
     // glints on the water
     for (let i = 0; i < 34; i++) {
       const gx = Math.floor(noise(i, 1) * W), gy = 199 + Math.floor(noise(i, 2) * 17);
-      if ((f + Math.floor(noise(i, 3) * 60)) % 60 < 20) c.rect(gx, gy, 2 + (i % 3), 1, i % 3 ? "#4fb0a8" : CREAM);
+      if ((f + Math.floor(noise(i, 3) * 48)) % 48 < 16) c.rect(gx, gy, 2 + (i % 3), 1, i % 3 ? "#4fb0a8" : CREAM);
     }
     // fish leap out of the sea
-    for (const [start, fx, dir] of [[40, 346, 1], [190, 104, 1], [250, 372, -1], [400, 322, 1]]) {
+    for (const [start, fx, dir] of [[40, 346, 1], [190, 104, 1], [250, 372, -1], [330, 322, 1]]) {
       const t = (f - start) / 26;
       if (t < 0 || t > 1.4) continue;
       if (t <= 1) {
@@ -439,11 +468,11 @@ function apps() {
     c.sprite(KITE, { r: "#ef5b4c", y: "#ffd45e" }, 112 + Math.round(Math.sin(turn(f, 3)) * 5), 30 + Math.round(Math.sin(turn(f, 5)) * 3));
     for (let i = 0; i < 26; i++) {
       const x = 344 + Math.floor(noise(i, 21) * 78), y = 3 + Math.floor(noise(i, 22) * 40);
-      if (Math.hypot(x - 402, y - 18) > 11 && (f + Math.floor(noise(i, 23) * 60)) % 60 > 15) c.set(x, y, i % 4 ? "#8fd0d6" : CREAM);
+      if (Math.hypot(x - 402, y - 18) > 11 && (f + Math.floor(noise(i, 23) * 48)) % 48 > 12) c.set(x, y, i % 4 ? "#8fd0d6" : CREAM);
     }
     if (f >= 300 && f < 324) for (let t = 0; t < 7; t++) c.set(392 - (f - 300) * 2 + t, 6 + (f - 300) - t / 2, t < 3 ? CREAM : "#8fd0d6");
     for (let i = 0; i < 16; i++) {
-      const x = 176 + Math.floor(noise(i, 31) * 74), y = 22 + ((Math.floor(noise(i, 32) * 40) + f * 2) % 40);
+      const x = 176 + Math.floor(noise(i, 31) * 74), y = 22 + ((Math.floor(noise(i, 32) * 48) + f * 2) % 48);
       c.rect(x, y, 1, 2, "#cfe6e4");
     }
     for (let ring = 0; ring <= W + RING; ring += RING)
