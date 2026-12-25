@@ -1,46 +1,26 @@
-<p align="center">
-  <img src="assets/wavey-banner.gif" alt="Agent skills by Kopon" width="100%" />
-</p>
+<a href="https://www.kopontech.com/"><img src="assets/hero.gif" alt="Pixel-art island at sunrise with the name kopon in the sky. Each plant on the hill is a day of GitHub contributions from the last year." width="100%" /></a>
 
-# hey i'm kopon
+I'm CEO and founder of [Kopon Technologies](https://www.kopontech.com/). I build AI-powered web and mobile apps for founders.
 
-Building open-source **skills for AI coding agents**: small, focused behaviors you drop into an agent to change how it thinks and talks.
+I also make open-source skills for AI coding agents, so they say less and decide more.
 
-They work with **Claude Code**, **Cursor**, and other agent harnesses. Each one does a single thing well instead of trying to be a framework.
+<a href="https://x.com/trustinpolo"><img src="assets/button-x.gif" alt="X" height="38" /></a> <a href="https://www.linkedin.com/in/justineladlad/"><img src="assets/button-linkedin.gif" alt="LinkedIn" height="38" /></a> <a href="https://www.kopontech.com/"><img src="assets/button-site.gif" alt="kopontech.com" height="38" /></a>
 
-<p>
-  <a href="https://www.kopontech.com/">
-    <img src="https://img.shields.io/badge/kopontech.com-Website-238636?style=for-the-badge&logoColor=white" alt="kopontech.com" />
-  </a>
-</p>
+**Open source**
 
-## skills
+- [clear-thinking](https://github.com/kopon1/clear-thinking): turns a vague decision into one straight recommendation
+- [gen-z](https://github.com/kopon1/gen-z): your coding agent, same answers, none of the yapping
+- [agent-personalities](https://github.com/kopon1/agent-personalities): swappable personalities that change tone, never skill
+- [app-best-practices](https://github.com/kopon1/app-best-practices): checklists for the things coding agents routinely skip
+- [kin](https://github.com/kopon1/kin): a diabetes companion that remembers you and works offline
 
-**[clear-thinking](https://github.com/kopon1/clear-thinking)** is a decision-making skill for coding agents. Point it at a vague decision and it separates facts from assumptions, hunts blind spots, and gives one straight recommendation. No AI slop.
+**Work with me**
 
-**[gen-z](https://github.com/kopon1/gen-z)** is your AI coding agent, but it says less and writes less. Same answers, none of the yapping.
+- Claude API integrations, MCP servers and agent tooling
+- SaaS, AI automation and full-stack builds
 
-**[agent-personalities](https://github.com/kopon1/agent-personalities)** gives you swappable personalities an agent can wear. Each changes only tone and character, never intelligence or skill: gen-z, gremlin, dry-professor, hype-coach, stoic-butler.
+<a href="https://github.com/kopon1/clear-thinking"><img src="assets/project-clear-thinking.gif" alt="clear-thinking: an owl at dawn" width="20%" /></a><a href="https://github.com/kopon1/gen-z"><img src="assets/project-gen-z.gif" alt="gen-z: a cat in sunglasses at midday" width="20%" /></a><a href="https://github.com/kopon1/agent-personalities"><img src="assets/project-agent-personalities.gif" alt="agent-personalities: a parrot under a rainbow" width="20%" /></a><a href="https://github.com/kopon1/app-best-practices"><img src="assets/project-app-best-practices.gif" alt="app-best-practices: a turtle at sunset" width="20%" /></a><a href="https://github.com/kopon1/kin"><img src="assets/project-kin.gif" alt="kin: a dog under the moon" width="20%" /></a>
 
-## what i'm after
+These skills are free. If they help you, you can support the work:
 
-Agents are good at answers and bad at judgment. They over-explain, hedge, and agree with you when they shouldn't.
-
-These skills push the other way: less output, more decision. Shorter answers, clearer tradeoffs, an actual recommendation instead of a list of options.
-
-## elsewhere
-
-I'm CEO & Founder at **[Kopon Technologies](https://www.kopontech.com/)**, where I build AI-powered web and mobile apps for founders: Claude API integrations, MCP servers, and agent tooling. Open to SaaS, AI automation, and full-stack work.
-
-## sponsor
-
-These skills are free and open-source. Sponsorship funds development, examples, and testing across agent harnesses.
-
-<p>
-  <a href="https://buymeacoffee.com/daxcalloway">
-    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
-  </a>
-  <a href="https://ko-fi.com/olivebranchtick">
-    <img src="https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-fi" />
-  </a>
-</p>
+<a href="https://buymeacoffee.com/daxcalloway"><img src="assets/button-coffee.gif" alt="Buy me a coffee" height="38" /></a> <a href="https://ko-fi.com/olivebranchtick"><img src="assets/button-kofi.gif" alt="Ko-fi" height="38" /></a>
