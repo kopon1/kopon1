@@ -32,6 +32,14 @@ const noise = (x, y = 0) => {
   return n - Math.floor(n);
 };
 
+/** Smooth noise: random values on a grid, blended between neighbours. */
+const patch = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), ease = (t) => t * t * (3 - 2 * t);
+  const u = ease(x - i), v = ease(y - j);
+  const row = (k) => noise(i, k) * (1 - u) + noise(i + 1, k) * u;
+  return row(j) * (1 - v) + row(j + 1) * v;
+};
+
 async function contributions() {
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error("Set GITHUB_TOKEN to read the contribution calendar");
@@ -174,6 +182,23 @@ function flock(c, f, { x, y, dir, big }) {
   }
 }
 
+/** Hot-air balloon with vertical stripes, lit from the right. */
+function balloon(c, x, y, r, [light, stripe, dark]) {
+  const b = new Canvas(r * 2 + 3, r * 3 + 6);
+  const h = Math.round(r * 2.3);
+  for (let j = 0; j < h; j++) {
+    const t = j / (h - 1), half = t < 0.45 ? r * Math.sqrt(1 - ((0.45 - t) / 0.45) ** 2 * 0.96) : r * (1 - ((t - 0.45) / 0.55) ** 1.7 * 0.72);
+    for (let i = -Math.round(half); i <= Math.round(half); i++) {
+      const band = Math.floor(((i / (half + 0.5) + 1) / 2) * 5); // stripes bend with the shape
+      b.set(r + 1 + i, j, i < -half * 0.6 ? dark : band % 2 ? stripe : light);
+    }
+  }
+  const basket = Math.max(2, Math.round(r * 0.45));
+  b.set(r + 1 - (basket >> 1), h, "#6b4630"); b.set(r + 1 + (basket >> 1), h, "#6b4630");
+  b.rect(r + 1 - (basket >> 1), h + 1, basket + 1, Math.max(2, basket - 1), "#6b4630");
+  c.stamp(b, Math.round(x) - r - 1, Math.round(y), INK);
+}
+
 function hero(calendar) {
   const W = 424, H = 218, CREST = 108, R = 700, CX = W / 2;
   const ground = (x) => CREST + R - Math.sqrt(R * R - (x - CX) ** 2);
@@ -186,6 +211,17 @@ function hero(calendar) {
     const above = ground(x) - y; // the air glows where it meets the island
     if (above < 20 && above > 0 && (1 - above / 20) * 0.85 > noise(x, y) * 0.5 + (((x + y) & 1) ? 0.4 : 0.1)) return "#fff6d6";
     return ramp(SKY, y / 142 + Math.max(0, 0.2 - sun / 420), x, y);
+  });
+
+  // Grass: long uneven patches of light and shade that follow the curve of the hill.
+  const coast = Array.from({ length: W }, (_, x) => 194 + Math.round((patch(x / 34, 3) - 0.5) * 7 + (patch(x / 11, 9) - 0.5) * 3));
+  const grass = new Canvas(W, H);
+  grass.fill((x, y) => {
+    const depth = y - Math.ceil(ground(x));
+    if (depth < 0) return null;
+    const shade = (patch(x / 58 + depth / 40, depth / 11) - 0.5) * 0.5 + (patch(x / 24 - depth / 30 + 40, depth / 5 + 20) - 0.5) * 0.26 + (patch(x / 9 + 90, depth / 2.5 + 50) - 0.5) * 0.1;
+    const fade = Math.min(depth / 12, 1); // the sunlit rim stays clean
+    return ramp(["#7ccf6e", "#3da35f", "#27805a", "#1a5f50", "#12464a"], fade * 0.24 + depth / 105 + shade * fade, x, y);
   });
 
   // Weeks run along the curve, weekdays run down the slope.
@@ -277,31 +313,30 @@ function hero(calendar) {
     const near = [0, 1, 2, 3].map((i) => Math.round(i * 212 - 40 - drift(212)));
     for (const x of near) cloud(c, x, 86, 72);
 
-    // the island turns: its shading and shoreline travel left
-    const shift = (Math.floor(f / 2) * 2 / LOOP) * 212;
-    const k = (Math.PI * 2) / 212;
-    const shore = (x) => 194 + Math.round(Math.sin((x + shift) * k * 2) * 2 + Math.sin((x + shift) * k * 5) * 1.4);
+    // the island stays put; only the water's edge laps gently
+    const lap = Math.round(Math.sin(turn(f, 6)));
     for (let x = 0; x < W; x++) {
-      const top = Math.ceil(ground(x)), sea = shore(x), u = (x + shift) * k;
-      for (let y = top; y < H; y++) {
-        const depth = y - top;
+      const sea = coast[x] + (Math.sin(x / 23) > 0 ? lap : -lap);
+      for (let y = Math.ceil(ground(x)); y < H; y++) {
         if (y >= sea) c.set(x, y, ramp(["#1c7f8c", "#14596f", "#0f3d56"], (y - sea) / 22, x, y));
         else if (y >= sea - 3) c.set(x, y, "#f0d592");
-        else if (depth < 1) c.set(x, y, "#9fdc74");
-        else {
-          const hills = Math.sin(u * 3 + depth / 9) * Math.sin(u * 2 - depth / 14) * 0.24;
-          let shadow = 0;
-          for (const cx of near) {
-            const d = ((x - cx - 22) / 46) ** 2 + ((depth - 30) / 17) ** 2;
-            if (d < 1) shadow = 0.26 * Math.min(1, (1 - d) * 3);
-          }
-          c.set(x, y, ramp(["#7ccf6e", "#3da35f", "#27805a", "#1a5f50", "#12464a"], Math.min(depth / 9, 1) * 0.2 + depth / 95 + hills + shadow, x, y));
-        }
+        else c.px[y * W + x] = grass.px[y * W + x];
       }
     }
 
+    // balloons bob at their own pace, smaller ones further away
+    balloon(c, 44 + Math.sin(turn(f)) * 3, 18 + Math.sin(turn(f, 2)) * 3, 14, ["#fff1b0", "#ef5b4c", "#c2512f"]);
+    balloon(c, 372 + Math.sin(turn(f) + 2) * 4, 14 + Math.sin(turn(f, 2) + 2) * 3, 10, ["#fff6d6", "#3f9cc4", "#22708f"]);
+    balloon(c, 338 + Math.sin(turn(f) + 4) * 3, 24 + Math.sin(turn(f, 3) + 1) * 2, 6, ["#d9f0a0", "#48b86a", "#24794f"]);
+    // a paper plane swoops across once per loop, leaving a dotted trail
+    const flight = (n) => [(n / LOOP) * (W + 120) - 50, 92 - Math.sin((n / LOOP) * Math.PI * 4) * 9];
+    for (let n = 6; n < 40; n += 5) { const [tx, ty] = flight(f - n); c.set(tx, ty + 3, CREAM); }
+    const [fx, fy] = flight(f);
+    const plane = new Canvas(12, 8);
+    plane.sprite(["w...........", "www.........", ".wwwww......", "..wwwwwww...", "...sswwwwwww", "...sss......", "...ss.......", "...s........"], { w: "#ffffff", s: "#a9d8cf" }, 0, 0);
+    c.stamp(plane, Math.round(fx), Math.round(fy), "#22708f");
     // kites
-    for (const [kx, ky, phase, r, y] of [[52, 26, 0, "#ef5b4c", "#ffd45e"], [382, 78, 5, "#2f6fb0", "#fff6d6"]]) {
+    for (const [kx, ky, phase, r, y] of [[84, 62, 0, "#ef5b4c", "#ffd45e"], [388, 74, 5, "#2f6fb0", "#fff6d6"], [318, 50, 2, "#d9578a", "#ffe58a"]]) {
       const dx = Math.round(Math.sin(turn(f, 3) + phase) * 5), dy = Math.round(Math.sin(turn(f, 5) + phase) * 3);
       for (let t = 0; t < 16; t++) c.set(kx + dx + 4 - t * 0.5 + Math.sin(t / 2 + turn(f, 12)) * 1.5, ky + dy + 9 + t, t % 4 === 3 ? r : CREAM);
       c.sprite(KITE, { r, y }, kx + dx, ky + dy);
