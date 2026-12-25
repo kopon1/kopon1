@@ -328,13 +328,6 @@ function hero(calendar) {
     balloon(c, 44 + Math.sin(turn(f)) * 3, 18 + Math.sin(turn(f, 2)) * 3, 14, ["#fff1b0", "#ef5b4c", "#c2512f"]);
     balloon(c, 372 + Math.sin(turn(f) + 2) * 4, 14 + Math.sin(turn(f, 2) + 2) * 3, 10, ["#fff6d6", "#3f9cc4", "#22708f"]);
     balloon(c, 338 + Math.sin(turn(f) + 4) * 3, 24 + Math.sin(turn(f, 3) + 1) * 2, 6, ["#d9f0a0", "#48b86a", "#24794f"]);
-    // a paper plane swoops across once per loop, leaving a dotted trail
-    const flight = (n) => [(n / LOOP) * (W + 120) - 50, 92 - Math.sin((n / LOOP) * Math.PI * 4) * 9];
-    for (let n = 6; n < 40; n += 5) { const [tx, ty] = flight(f - n); c.set(tx, ty + 3, CREAM); }
-    const [fx, fy] = flight(f);
-    const plane = new Canvas(12, 8);
-    plane.sprite(["w...........", "www.........", ".wwwww......", "..wwwwwww...", "...sswwwwwww", "...sss......", "...ss.......", "...s........"], { w: "#ffffff", s: "#a9d8cf" }, 0, 0);
-    c.stamp(plane, Math.round(fx), Math.round(fy), "#22708f");
     // kites
     for (const [kx, ky, phase, r, y] of [[84, 62, 0, "#ef5b4c", "#ffd45e"], [388, 74, 5, "#2f6fb0", "#fff6d6"], [318, 50, 2, "#d9578a", "#ffe58a"]]) {
       const dx = Math.round(Math.sin(turn(f, 3) + phase) * 5), dy = Math.round(Math.sin(turn(f, 5) + phase) * 3);
