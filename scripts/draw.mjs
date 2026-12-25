@@ -358,6 +358,22 @@ function hero(calendar) {
     }
 
     // snake
+    // every bite throws a few chunks that fly out, bounce once and settle behind the snake
+    if (g < REGROW + 26) for (const [n, [lit]] of eatenBy) {
+      const age = g - n / SPEED;
+      if (age < 0 || age > 26) continue;
+      const [px, py] = along(n);
+      for (let i = 0; i < 4; i++) {
+        if (age > 14 + noise(n, i + 30) * 12) continue; // they vanish one by one
+        const side = i % 2 ? 1 : -1, push = side * (0.5 + noise(n, i) * 0.7), lift = 1.3 + noise(i, n) * 0.9, land = (lift * 2) / 0.3;
+        const t = Math.min(age, land), bounce = Math.max(0, Math.min(age - land, 5));
+        const x = px + push * (t + bounce * 0.5), y = py - 2 - (lift * t - 0.15 * t * t) - Math.sin((bounce / 5) * Math.PI) * 2;
+        const size = i < 2 && age < 16 ? 2 : 1;
+        c.rect(x, y + size, size, 1, SHADE);
+        c.rect(x, y, size, size, i === 3 ? "#ffe58a" : i === 1 ? "#fffbe0" : lit);
+      }
+    }
+
     const head = g * SPEED;
     if (g < REGROW + BODY / SPEED) {
       // discs along a smooth curve, thin at the tail
@@ -388,16 +404,15 @@ function hero(calendar) {
           c.rect(hx + ex + look, hy - 2, 3, 3, "#ffffff");
           c.rect(hx + ex + look + (ux < -0.5 ? 0 : 1), hy - 1 + Math.min(0, down), 2, 2, INK);
         }
-        c.rect(hx - 1 + look, hy + 2, 3, 1, INK);
-        // crumbs from the last few bites
-        for (let n = Math.max(0, Math.floor(head) - 5); n <= head; n++) {
-          if (!eatenBy.has(n)) continue;
-          const [px, py] = along(n), age = g - n / SPEED;
-          for (let i = 0; i < 4; i++) c.set(px + (noise(n, i) - 0.5) * (6 + age * 2), py - 6 - age * 0.9 + age * age * 0.12 - noise(i, n) * 3, i % 2 ? eatenBy.get(n)[0] : CREAM);
-        }
+        // the jaw opens when food is close and snaps shut on it
+        const near = [0, 1, 2, 3].some((k) => eatenBy.has(Math.floor(head) + k));
+        if (near && g % 6 < 3) {
+          c.rect(hx - 2 + look, hy + 1, 5, 4, INK);
+          c.rect(hx - 1 + look, hy + 2, 3, 2, "#ef5b4c");
+          c.set(hx - 1 + look, hy + 2, "#ffffff"); c.set(hx + 1 + look, hy + 2, "#ffffff");
+        } else c.rect(hx - 1 + look, hy + 2, 3, 1, INK);
       }
     }
-
     // glints on the water
     for (let i = 0; i < 34; i++) {
       const gx = Math.floor(noise(i, 1) * W), gy = 199 + Math.floor(noise(i, 2) * 17);
