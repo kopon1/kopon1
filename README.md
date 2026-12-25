@@ -12,11 +12,12 @@ I'm a self-taught developer from the Philippines, open to freelance, team and st
 - Creator of [Rotcut](https://apps.apple.com/us/app/rotcut/id6763635004) (on the App Store)
 - [Video editor](https://www.kopontech.com/editor) for 5+ years (media teams and corporate events)
 
-**Accomplishments**
+**Things I've built**
 
-- [Published my first app](https://www.kopontech.com/blog/first-app) 145 days after my first line of code
-- [Built Kin in four days](https://www.kopontech.com/blog/kin-hackathon) for the #BuildHybridAI hackathon
-- Built 12 apps across iPhone, Android, Mac and web, including [Wisp](https://wisp.kopontech.com), [Rasumi](https://www.rasumi.app) and [Typa](https://www.kopontech.com/typa)
+- [Kin](https://www.kopontech.com/blog/kin-hackathon), a diabetes companion made in four days for the #BuildHybridAI hackathon
+- [Wisp](https://wisp.kopontech.com), a personal AI agent that never acts without your tap
+- [Rasumi](https://www.rasumi.app), a resume builder that previews as you type
+- [Typa](https://www.kopontech.com/typa), mechanical keyboard sounds for Mac
 
 **Open source**
 

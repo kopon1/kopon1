@@ -1,6 +1,7 @@
 // Draws the profile art into assets/. Needs gif2webp (brew install webp, apt install webp).
 //   GITHUB_TOKEN=... node scripts/draw.mjs         everything
 //   GITHUB_TOKEN=... node scripts/draw.mjs hero    only the contribution island
+//   node scripts/draw.mjs rest                     app strip and buttons only
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,7 @@ import { Canvas, gif, ramp, textWidth } from "./pixel.mjs";
 
 const LOGIN = "kopon1";
 const OUT = new URL("../assets/", import.meta.url);
-const LOOP = 480; // frames in one full turn of the world, at 25 frames a second
+const LOOP = 600; // frames in one full turn of the world, at 25 frames a second
 const DELAY = 4;
 const INK = "#0b2530";
 const CREAM = "#fff6d6";
@@ -39,7 +40,7 @@ async function contributions() {
     headers: { authorization: `bearer ${token}`, "user-agent": "profile-art" },
     body: JSON.stringify({
       query: `query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar {
-        totalContributions weeks { contributionDays { weekday contributionLevel } } } } } }`,
+        totalContributions weeks { contributionDays { weekday contributionCount } } } } } }`,
       variables: { login: LOGIN },
     }),
   });
@@ -65,12 +66,44 @@ function cloud(c, x, y, w, light = "#fff6d6", shade = "#a9d8cf") {
 
 // ---- hero: every day of the year is a plot on the island --------------------
 
-const PLANTS = {
-  FIRST_QUARTILE: ["..a..", ".aab.", "aaabb", ".abb.", "..t.."],
-  SECOND_QUARTILE: ["..a..", ".aaa.", "aaaab", "aaabb", ".abb.", "..t.."],
-  THIRD_QUARTILE: [".aa.ab.", "aaaaabb", "a.ata.b", "..at...", "...t...", "...t...", "...t..."],
-  FOURTH_QUARTILE: [".aa.ab.", "aaaaabb", "a.fft.b", "..fft..", "...t...", "...t...", "...t...", "...t..."],
-};
+/** Plant pixels: a = lit side, b = shaded side, h = highlight, f = fruit or flower, t = trunk. */
+function plant(kind, size) {
+  const w = [3, 5, 6, 7][size], rows = [];
+  const put = (x, y, ch) => { (rows[y] ??= Array(7).fill("."))[x] = ch; };
+  const left = (7 - w) >> 1;
+  if (kind === "round" || kind === "fruit") {
+    const h = [3, 5, 5, 7][size];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const dx = (x + 0.5) / (w / 2) - 1, dy = (y + 0.5) / (h / 2) - 1;
+        if (dx * dx + dy * dy < 1.12) put(left + x, y, dx + dy > 0.35 ? "b" : "a");
+      }
+    if (size > 0) put(left + 1, 1, "h");
+    if (kind === "fruit") for (const [x, y] of [[1, 2], [3, 1], [4, 3], [2, 4]]) if (x < w - 1 && y < h - 1) put(left + x, y, "f");
+    for (let i = 0; i < (size > 1 ? 2 : 1); i++) put(3, h + i, "t");
+  } else if (kind === "cone") {
+    const h = [4, 6, 8, 10][size];
+    for (let y = 0; y < h; y++) {
+      const half = Math.min(Math.floor(w / 2), Math.floor((y / h) * (w / 2 + 0.6)) + (y % 3 === 2 ? 1 : 0));
+      for (let x = -half; x <= half; x++) put(3 + x, y, x > 0 || y % 3 === 2 ? "b" : "a");
+    }
+    put(3, 0, size ? "h" : "a");
+    put(3, h, "t");
+  } else if (kind === "palm") {
+    const crown = [["..a.a..", "...b..."], [".aa.ab.", "a.aab.b"], [".aa.ab.", "aaaaabb", "a..t..b"], [".aa.aa.", "aahaabb", "a.fft.b", "a.....b"]][size];
+    crown.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && put(x, y, ch)));
+    for (let y = crown.length - (size > 1 ? 1 : 0); y < crown.length + size + 1; y++) put(3, y, "t");
+  } else {
+    // stalks, like rice: a few stems with heavy heads
+    const h = [3, 5, 6, 8][size];
+    for (const [x, d] of [[1, 2], [3, 0], [5, 1]].slice(0, size ? 3 : 2)) for (let y = d; y < h; y++) put(x, y, y < d + 2 ? (size > 1 ? "f" : "a") : "b");
+    if (size > 1) for (const [x, y] of [[2, 1], [4, 0], [6, 2]]) put(x, y, "a");
+  }
+  return Array.from(rows, (row) => (row ?? Array(7).fill(".")).join(""));
+}
+const KINDS = ["round", "cone", "fruit", "palm", "stalks", "round", "cone"];
+/** Busier days grow bigger plants. */
+const sizeOf = (count) => (count < 5 ? 0 : count < 20 ? 1 : count < 60 ? 2 : 3);
 const CROPS = [
   ["#8fd66b", "#2f9a5b"], ["#5cc46a", "#1f7f58"], ["#3fb57a", "#16695a"], ["#a6d957", "#4f9b45"],
   ["#f2d24b", "#c08a2c"], ["#f7a94a", "#c2602f"], ["#f5796a", "#b03a55"], ["#f7b7c5", "#c96a93"],
@@ -151,16 +184,17 @@ function hero(calendar) {
 
   // Weeks run along the curve, weekdays run down the slope.
   const weeks = calendar.weeks, span = 0.525;
-  const spot = (week, day) => {
+  const exact = (week, day) => {
     const angle = (week / (weeks.length - 1) - 0.5) * span, r = R - 10 - day * 8.1;
-    return [Math.round(CX + Math.sin(angle) * r), Math.round(CREST + R - Math.cos(angle) * r)];
+    return [CX + Math.sin(angle) * r, CREST + R - Math.cos(angle) * r];
   };
+  const spot = (week, day) => exact(week, day).map(Math.round);
 
   const cropOf = (i) => CROPS[Math.min(CROPS.length - 1, Math.floor((i / weeks.length) * CROPS.length))];
 
   // The snake comes in from the left and always goes for the closest plant, oldest weeks first.
   const food = new Map();
-  weeks.forEach((week, i) => week.contributionDays.forEach((d) => PLANTS[d.contributionLevel] && food.set(i * 7 + d.weekday, [i, d.weekday])));
+  weeks.forEach((week, i) => week.contributionDays.forEach((d) => d.contributionCount && food.set(i * 7 + d.weekday, [i, d.weekday])));
   const path = [];
   let [w, d] = [-8, 3];
   const step = () => { path.push([w, d]); };
@@ -182,11 +216,23 @@ function hero(calendar) {
   }
   while (w < weeks.length + 24) { w++; step(); }
   const BODY = 18, REGROW = Math.round(LOOP * 0.84), SPEED = path.length / REGROW;
+  /** Position at any point along the path, with the corners rounded off. */
+  const track = path.map(([i, day]) => exact(i, day));
+  const along = (n) => {
+    const i = Math.round(n), t = n - i + 0.5;
+    const at = (k) => track[Math.max(0, Math.min(track.length - 1, k))];
+    const mix = [0.5 * (1 - t) ** 2, 0.5 + t * (1 - t), 0.5 * t * t];
+    return [0, 1].map((axis) => mix[0] * at(i - 1)[axis] + mix[1] * at(i)[axis] + mix[2] * at(i + 1)[axis]);
+  };
   const skin = [];
   const eatenBy = new Map([...eatenAt].map(([cell, n]) => [n, cropOf(Math.floor(cell / 7))]));
   let last = CROPS[0];
   path.forEach((_, n) => { last = eatenBy.get(n) ?? last; skin.push(last); });
 
+  const grow = (i, day, count) => {
+    const kind = KINDS[Math.floor(noise(i * 3 + 1, day * 5 + 2) * KINDS.length)];
+    return { plant: plant(kind, sizeOf(count)), young: plant(kind, 0) };
+  };
   const plots = [];
   for (let day = 0; day < 7; day++)
     weeks.forEach((week, i) => {
@@ -194,7 +240,8 @@ function hero(calendar) {
       if (!cell) return;
       const [x, y] = spot(i, day);
       const [a, b] = cropOf(i);
-      plots.push({ x, y, plant: PLANTS[cell.contributionLevel], key: { a, b, t: "#6b4630", f: "#ffcf4d" },
+      plots.push({ x, y, ...(cell.contributionCount && grow(i, day, cell.contributionCount)),
+        key: { a, b, h: "#fffbe0", t: "#6b4630", f: i / weeks.length > 0.45 && i / weeks.length < 0.62 ? "#ef5b4c" : "#ffcf4d" },
         gone: (eatenAt.get(i * 7 + day) ?? 0) / SPEED, back: REGROW + (i / weeks.length) * (LOOP - REGROW - 14) });
     });
   const SPROUT = ["a.a", ".b."];
@@ -257,7 +304,7 @@ function hero(calendar) {
         continue;
       }
       const age = f - p.back;
-      const art = age >= 0 && age < 5 ? SPROUT : age >= 0 && age < 9 ? PLANTS.FIRST_QUARTILE : p.plant;
+      const art = age >= 0 && age < 5 ? SPROUT : age >= 0 && age < 9 ? p.young : p.plant;
       const spring = age >= 5 && age < 13 ? Math.round(Math.sin(((age - 5) / 8) * Math.PI) * 3) : 0;
       const leaf = new Canvas(art[0].length, art.length);
       leaf.sprite(art, p.key, 0, 0);
@@ -266,28 +313,41 @@ function hero(calendar) {
     }
 
     // snake
-    const head = Math.floor(f * SPEED);
+    const head = f * SPEED;
     if (f < REGROW + BODY / SPEED) {
-      const dots = [];
-      for (let n = Math.max(0, head - BODY); n <= Math.min(head, path.length - 1); n++) {
-        const [x, y] = spot(...path[n]), [nx, ny] = n < head && path[n + 1] ? spot(...path[n + 1]) : [x, y];
-        for (let t = 0; t < 8; t++) dots.push([Math.round(x + ((nx - x) * t) / 8), Math.round(y - 2 + ((ny - y) * t) / 8), skin[n]]);
+      // discs along a smooth curve, thin at the tail
+      const disc = (x, y, r, hex) => {
+        for (let j = Math.floor(y - r); j <= y + r; j++) for (let i = Math.floor(x - r); i <= x + r; i++) if ((i - x) ** 2 + (j - y) ** 2 <= r * r) c.set(i, j, hex);
+      };
+      const tip = Math.min(head, path.length - 1), body = [];
+      for (let n = Math.max(0, head - BODY); n <= tip; n += 0.12) {
+        const [x, y] = along(n), back = (n - (head - BODY)) / BODY;
+        body.push([x, y - 2, Math.min(2.3, 0.7 + back * 4), n]);
       }
-      for (const [x, y] of dots) c.rect(x - 2, y - 2, 6, 6, INK);
-      for (const [x, y, s] of dots) c.rect(x - 1, y - 1, 4, 4, s[1]);
-      for (const [x, y, s] of dots) c.rect(x - 1, y - 1, 2, 2, s[0]);
-      if (head < path.length) {
-        const [x, y] = spot(...path[head]), [face, edge] = skin[head];
-        c.rect(x - 4, y - 6, 10, 9, INK);
-        c.rect(x - 3, y - 5, 8, 7, face);
-        c.rect(x - 3, y, 8, 2, edge);
-        c.rect(x - 2, y - 4, 2, 3, "#ffffff"); c.rect(x + 2, y - 4, 2, 3, "#ffffff");
-        c.rect(x - 1, y - 3, 1, 2, INK); c.rect(x + 3, y - 3, 1, 2, INK);
+      for (const [x, y, r] of body) disc(x, y, r + 1.1, INK);
+      for (const [x, y, r, n] of body) disc(x, y, r, skin[Math.floor(n)][n % 3 < 0.8 ? 1 : 0]);
+      for (const [x, y, r, n] of body) if (r > 1.8 && n % 3 >= 0.8) c.set(x - 0.6, y - 0.9, "#fffbe0");
+      if (head < path.length - 1) {
+        const [x, y0] = along(head), [bx, by] = along(Math.max(0, head - 0.7)), y = y0 - 2;
+        const len = Math.hypot(x - bx, y0 - by) || 1, ux = (x - bx) / len, uy = (y0 - by) / len;
+        const [face, edge] = skin[Math.floor(head)];
+        if (f % 30 < 9) for (let i = 5; i < 9; i++) for (const side of i === 8 ? [-1, 1] : [0]) c.set(x + ux * i - uy * side, y + uy * i + ux * side, "#ef5b4c");
+        // a round face that always looks at the viewer, so it stays readable at any angle
+        const hx = Math.round(x), hy = Math.round(y);
+        disc(hx, hy, 5.4, INK);
+        disc(hx, hy, 4.4, edge);
+        disc(hx, hy - 1, 3.6, face);
+        const look = Math.round(ux), down = Math.round(uy);
+        for (const ex of [-3, 1]) {
+          c.rect(hx + ex + look, hy - 2, 3, 3, "#ffffff");
+          c.rect(hx + ex + look + (ux < -0.5 ? 0 : 1), hy - 1 + Math.min(0, down), 2, 2, INK);
+        }
+        c.rect(hx - 1 + look, hy + 2, 3, 1, INK);
         // crumbs from the last few bites
-        for (let n = Math.max(0, head - 5); n <= head; n++) {
+        for (let n = Math.max(0, Math.floor(head) - 5); n <= head; n++) {
           if (!eatenBy.has(n)) continue;
-          const [px, py] = spot(...path[n]), age = f - n / SPEED;
-          for (let i = 0; i < 4; i++) c.set(px + (noise(n, i) - 0.5) * (6 + age * 2.5), py - 6 - age * 0.9 + age * age * 0.14 - noise(i, n) * 3, i % 2 ? eatenBy.get(n)[0] : CREAM);
+          const [px, py] = along(n), age = f - n / SPEED;
+          for (let i = 0; i < 4; i++) c.set(px + (noise(n, i) - 0.5) * (6 + age * 2), py - 6 - age * 0.9 + age * age * 0.12 - noise(i, n) * 3, i % 2 ? eatenBy.get(n)[0] : CREAM);
         }
       }
     }
@@ -390,10 +450,10 @@ function apps() {
       for (const t of trees) {
         const x = ring + t - Math.floor((f / LOOP) * RING);
         if (x < -6 || x > W + 6) continue;
-        const art = PLANTS[noise(t, 5) > 0.55 ? "THIRD_QUARTILE" : "SECOND_QUARTILE"];
+        const art = plant(KINDS[Math.floor(noise(t, 5) * KINDS.length)], Math.floor(noise(t, 7) * 3) + 1);
         const [a, b] = x > 345 ? ["#5cc4a4", "#2f8f7c"] : CROPS[Math.floor(noise(t, 9) * 4)];
         const tree = new Canvas(art[0].length, art.length);
-        tree.sprite(art, { a, b, t: "#6b4630" }, 0, 0);
+        tree.sprite(art, { a, b, h: "#fffbe0", f: "#ffcf4d", t: "#6b4630" }, 0, 0);
         c.stamp(tree, x - 3, Math.round(ground(x)) + 3 - art.length, "#0d2f33");
       }
     APPS.forEach((p, i) => {
@@ -439,7 +499,7 @@ if (!only || only === "hero") {
   saveLoop("hero", frames);
   save("hero-still.gif", [frames[0]]); // for visitors who prefer reduced motion
 }
-if (!only) {
+if (!only || only === "rest") {
   apps();
   const navy = ["#14596f", "#1c7f8c", "#0b2530"];
   button("x", "x", "", navy);
