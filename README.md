@@ -14,7 +14,7 @@ I'm a self-taught developer from the Philippines, open to freelance, team and st
 
 **Accomplishments**
 
-- Hackathon winner with [Abi](https://www.kopontech.com/abi), an AI study companion
+- Hackathon winner with [Abi](https://www.kopontech.com/abi), an AI study companion (2025)
 - Top 2 in sales @ Philippine Publishing House
 - Computer Science @ MSU-IIT
 
