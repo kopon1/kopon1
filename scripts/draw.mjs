@@ -85,33 +85,36 @@ const CROPS = [
 ];
 
 function bigWord(c, x, y) {
-  // Geometric letters for "kopon": stems plus rings. y is the x-height line.
-  const S = 9, X = 31, R = X / 2;
+  // Geometric letters for "Justine": stems, rings and arches. y is the x-height line.
+  const S = 9, X = 31, R = X / 2, N = 28;
   const hit = [];
   const add = (test) => hit.push(test);
-  const stem = (x0, y0, y1) => add((a, b) => a >= x0 && a < x0 + S && b >= y0 && b < y1);
-  const ring = (cx, cy) => add((a, b) => {
-    const d = Math.hypot(a + 0.5 - cx, b + 0.5 - cy);
-    return d <= R && d >= R - S;
+  const box = (x0, y0, w, h) => add((a, b) => a >= x0 && a < x0 + w && b >= y0 && b < y0 + h);
+  /** Elliptical ring with the given stroke, limited to the pixels `keep` accepts. */
+  const ring = (cx, cy, rx, ry, stroke, keep = () => true) => add((a, b) => {
+    const dx = a + 0.5 - cx, dy = b + 0.5 - cy;
+    return keep(dx, dy) && Math.hypot(dx / rx, dy / ry) <= 1 && Math.hypot(dx / (rx - stroke), dy / (ry - stroke)) >= 1;
   });
   let p = 0;
-  stem(p, -15, X); // k
-  add((a, b) => b >= 0 && b < X && a >= S - 1 && a < 30 && (b < 18 ? Math.abs(a - (26 - b)) < 6 : Math.abs(a - (b - 4)) < 6) && a > 7);
-  p += 34;
-  ring(p + R, R); // o
-  p += X + 4;
-  stem(p, 0, X + 13); ring(p + R, R); // p
-  p += X + 4;
-  ring(p + R, R); // o
-  p += X + 5;
-  const n = p, N = 28; // n
-  stem(n, 0, X);
-  stem(n + N - S, 14, X);
-  add((a, b) => {
-    const d = Math.hypot(a + 0.5 - (n + N / 2), b + 0.5 - 14);
-    return b < 14 && d <= 14 && d >= 14 - S;
-  });
-  const width = p + N;
+  box(p + 17, -15, S, 33); // J
+  ring(p + 13, 18, 13, 13, S, (dx, dy) => dy >= 0);
+  p += 26 + 5;
+  box(p, 0, S, 17); box(p + N - S, 0, S, X); // u
+  ring(p + N / 2, 17, 14, 14, S, (dx, dy) => dy >= 0);
+  p += N + 4;
+  ring(p + 12, 9.5, 12, 9.5, 7, (dx, dy) => dx <= 0 || dy <= 0); // s
+  ring(p + 12, 21.5, 12, 9.5, 7, (dx, dy) => dx >= 0 || dy >= 0);
+  p += 24 + 3;
+  box(p + 5, -10, S, 41); box(p, 0, 19, 7); // t
+  p += 19 + 4;
+  box(p, 0, S, X); box(p, -13, S, 9); // i
+  p += S + 5;
+  box(p, 0, S, X); box(p + N - S, 14, S, X - 14); // n
+  ring(p + N / 2, 14, 14, 14, S, (dx, dy) => dy <= 0);
+  p += N + 4;
+  ring(p + R, R, R, R, 8, (dx, dy) => dx < 0 || dy < 2 || dy > 7); // e
+  box(p + 4, 13, X - 5, 5);
+  const width = p + X;
   const inside = (a, b) => hit.some((t) => t(a, b));
   x -= Math.round(width / 2);
   const each = (fn) => { for (let b = -16; b < X + 16; b++) for (let a = -2; a < width + 2; a++) if (inside(a, b)) fn(a, b); };
@@ -142,7 +145,7 @@ function hero(calendar) {
   cloud(base, 362, 60, 48);
   cloud(base, 292, 24, 34, "#7cc4c0", "#3b93a5");
   cloud(base, 78, 22, 30, "#7cc4c0", "#3b93a5");
-  bigWord(base, CX, 36);
+  bigWord(base, CX, 40);
 
   base.fill((x, y) => {
     const depth = y - ground(x);

@@ -1,4 +1,4 @@
-<a href="https://www.kopontech.com/"><img src="assets/hero.gif" alt="Pixel-art island at sunrise with the name kopon in the sky. Each plant on the hill is a day of GitHub contributions from the last year." width="100%" /></a>
+<a href="https://www.kopontech.com/"><img src="assets/hero.gif" alt="Pixel-art island at sunrise with the name Justine in the sky. Each plant on the hill is a day of GitHub contributions from the last year." width="100%" /></a>
 
 I'm CEO and founder of [Kopon Technologies](https://www.kopontech.com/). I build AI-powered web and mobile apps for founders.
 
