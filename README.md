@@ -1,4 +1,4 @@
-<a href="https://www.kopontech.com/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/hero-still.gif"><img src="assets/hero.webp" alt="Pixel-art island at sunrise with the name Justine in the sky. Each plant on the hill is a day of GitHub contributions from the last year, and a snake is eating them." width="100%"></picture></a>
+<a href="https://www.kopontech.com/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/kopon1/kopon1/art/hero-still.gif"><img src="https://raw.githubusercontent.com/kopon1/kopon1/art/hero.webp" alt="Pixel-art island at sunrise with the name Justine in the sky. Each plant on the hill is a day of GitHub contributions from the last year, and a snake is eating them." width="100%"></picture></a>
 
 I'm working on [Rotcut](https://www.kopontech.com/rotcut), an iPhone app that makes a game of getting off your phone.
 
