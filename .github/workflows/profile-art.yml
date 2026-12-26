@@ -21,21 +21,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Has the count changed?
         id: count
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          now=$(gh api graphql -f query='{user(login:"kopon1"){contributionsCollection{contributionCalendar{totalContributions}}}}' --jq .data.user.contributionsCollection.contributionCalendar.totalContributions)
-          drawn=$(gh api "repos/$GITHUB_REPOSITORY/contents/count.txt?ref=art" -H "Accept: application/vnd.github.raw" 2>/dev/null || true)
+          now=$(GITHUB_TOKEN="$GH_TOKEN" node scripts/draw.mjs count)
+          drawn=$(gh api "repos/$GITHUB_REPOSITORY/contents/count.txt?ref=art" -H "Accept: application/vnd.github.raw" 2>/dev/null) || drawn=""
           echo "GitHub says $now, the picture says ${drawn:-nothing}"
           [ -n "$now" ] || exit 1
           echo "now=$now" >> "$GITHUB_OUTPUT"
           if [ "$now" != "$drawn" ] || [ "$GITHUB_EVENT_NAME" != schedule ]; then echo "draw=yes" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@v4
-        if: steps.count.outputs.draw
-        with:
-          node-version: 22
       - if: steps.count.outputs.draw
         run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
       - if: steps.count.outputs.draw

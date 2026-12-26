@@ -1,6 +1,7 @@
 // Draws the profile art into assets/. Needs gif2webp (brew install webp, apt install webp).
 //   GITHUB_TOKEN=... node scripts/draw.mjs         everything
 //   GITHUB_TOKEN=... node scripts/draw.mjs hero    only the contribution island
+//   GITHUB_TOKEN=... node scripts/draw.mjs count   just print the number
 //   node scripts/draw.mjs rest                     app strip and buttons only
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -40,21 +41,26 @@ const patch = (x, y) => {
   return row(j) * (1 - v) + row(j + 1) * v;
 };
 
+/** The same 53 weeks GitHub shows on the profile, counted in the Philippines, where the day starts 8 hours before UTC. */
 async function contributions() {
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error("Set GITHUB_TOKEN to read the contribution calendar");
+  const DAY = 864e5, today = new Date(`${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" })}T00:00:00Z`);
+  const start = new Date(today - 364 * DAY - new Date(today - 364 * DAY).getUTCDay() * DAY), at = (d) => new Date(d).toISOString();
+  // GitHub answers for one year at most, and 53 weeks is a little more, so the first week is asked for on its own.
+  const part = (name, from, to) => `${name}: contributionsCollection(from: "${at(from)}", to: "${at(to)}") { contributionCalendar { totalContributions weeks { contributionDays { weekday contributionCount } } } }`;
   const res = await fetch("https://api.github.com/graphql", {
     method: "POST",
     headers: { authorization: `bearer ${token}`, "user-agent": "profile-art" },
     body: JSON.stringify({
-      query: `query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar {
-        totalContributions weeks { contributionDays { weekday contributionCount } } } } } }`,
+      query: `query($login: String!) { user(login: $login) { ${part("first", start, +start + 7 * DAY - 1000)} ${part("rest", +start + 7 * DAY, +today + DAY - 1000)} } }`,
       variables: { login: LOGIN },
     }),
   });
   const body = await res.json();
   if (!res.ok || body.errors) throw new Error(`GitHub API: ${JSON.stringify(body.errors ?? body)}`);
-  return body.data.user.contributionsCollection.contributionCalendar;
+  const parts = [body.data.user.first, body.data.user.rest].map((x) => x.contributionCalendar);
+  return { totalContributions: parts[0].totalContributions + parts[1].totalContributions, weeks: parts.flatMap((x) => x.weeks) };
 }
 
 // ---- shared scenery -------------------------------------------------------
@@ -555,6 +561,10 @@ function button(file, icon, label, [face, light, dark]) {
 }
 
 const only = process.argv[2];
+if (only === "count") {
+  console.log((await contributions()).totalContributions);
+  process.exit();
+}
 if (!only || only === "hero") {
   const frames = hero(await contributions());
   saveLoop("hero", frames);
