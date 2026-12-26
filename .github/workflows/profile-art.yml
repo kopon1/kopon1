@@ -1,30 +1,54 @@
 name: Profile art
 
-# Redraws the contribution island in assets/hero.webp on the 1st of each month.
-# Monthly, because every redraw adds about 1.3 MB to the repo's history.
+# Keeps the contribution island up to date. Every hour it asks GitHub for the count, and redraws only if it changed.
+# The picture lives alone on the "art" branch, which is replaced each time, so it adds nothing to the history.
 on:
   schedule:
-    - cron: "17 1 1 * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/profile-art.yml"]
 
 permissions:
   contents: write
+
+concurrency:
+  group: profile-art
 
 jobs:
   draw:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Has the count changed?
+        id: count
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          now=$(gh api graphql -f query='{user(login:"kopon1"){contributionsCollection{contributionCalendar{totalContributions}}}}' --jq .data.user.contributionsCollection.contributionCalendar.totalContributions)
+          drawn=$(gh api "repos/$GITHUB_REPOSITORY/contents/count.txt?ref=art" -H "Accept: application/vnd.github.raw" 2>/dev/null || true)
+          echo "GitHub says $now, the picture says ${drawn:-nothing}"
+          [ -n "$now" ] || exit 1
+          echo "now=$now" >> "$GITHUB_OUTPUT"
+          if [ "$now" != "$drawn" ] || [ "$GITHUB_EVENT_NAME" != schedule ]; then echo "draw=yes" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v4
+        if: steps.count.outputs.draw
         with:
           node-version: 22
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
-      - run: node scripts/draw.mjs hero
+      - if: steps.count.outputs.draw
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
+      - if: steps.count.outputs.draw
+        run: node scripts/draw.mjs hero
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Commit if the art changed
+      - name: Replace the art branch
+        if: steps.count.outputs.draw
         run: |
+          mkdir "$RUNNER_TEMP/art" && cp assets/hero.webp assets/hero-still.gif "$RUNNER_TEMP/art/"
+          cd "$RUNNER_TEMP/art" && printf '%s' "${{ steps.count.outputs.now }}" > count.txt
+          git init -q -b art
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/hero.webp assets/hero-still.gif
-          git diff --cached --quiet || { git commit -m "Redraw contribution island"; git push; }
+          git add . && git commit -qm "Island with ${{ steps.count.outputs.now }} contributions"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/$GITHUB_REPOSITORY.git" art
